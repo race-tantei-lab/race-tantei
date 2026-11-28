@@ -73,8 +73,8 @@ def main() -> None:
     public = closures["wrangler.jsonc"]
 
     canonical_recency = Path("src/v1/completed-recency-learning.ts")
-    if canonical_recency not in live:
-        raise AssertionError("canonical recency module is not runtime-reachable from live Worker")
+    if canonical_recency in live:
+        raise AssertionError("online recency module must not be runtime-reachable from restored live Worker")
     if canonical_recency in win5:
         raise AssertionError("canonical recency module is runtime-reachable from WIN5 Worker")
 
