@@ -62,7 +62,7 @@ def main() -> None:
 
     live_runtime = read("src/v1/completed-worker-live-lock.ts")
     win5_runtime = read("src/v1/completed-win5.ts")
-    require_text(live_runtime, 'from "./completed-recency-learning"', "live canonical recency module")
+    require_text(live_runtime, 'from "./completed-recency-learning"', "live historical audit type module")
     require_text(win5_runtime, 'from "./completed-recency-neutral"', "WIN5 neutral recency module")
     forbid_text(live_runtime, 'from "./completed-recency-neutral"', "live neutral recency module")
     forbid_text(win5_runtime, 'neutralCompletedRecencyLearning, type', "WIN5 runtime mixed raw recency import")
@@ -121,8 +121,9 @@ def main() -> None:
     forbid_text(live_entry, "runUpcomingEntryWorkerRepair", "live broad entry probe")
 
     live_lock = read("src/v1/completed-worker-live-lock.ts")
-    require_text(live_lock, "loadCompletedRecencyLearning(", "live canonical recency")
-    require_text(live_lock, "completedRecencyBetFactor(", "live canonical bet recency")
+    forbid_text(live_lock, "loadCompletedRecencyLearning(", "restored model has no online runner overlay")
+    forbid_text(live_lock, "completedRecencyBetFactor(", "restored model has no online bet overlay")
+    require_text(live_lock, "{ includeHistoricalDelta: true, includeSameDayDelta: false }", "restored pre-day feature boundary")
     require_text(live_lock, "MAX_PREVIEW_ATTEMPTS_PER_TICK = 1", "live attempt budget")
     require_text(live_lock, "VERY_EARLY_PREVIEW_REFRESH_MS = 6 * 60 * 60 * 1000", "live very-early refresh budget")
     forbid_text(live_lock, "LIVE_HISTORY_DISABLED_FREE_TIER_PRECOMPUTED_ONLY", "prediction-changing neutral fallback")
@@ -209,7 +210,7 @@ def main() -> None:
         "PRODUCTION_D1_BUDGET_SAFETY_OK",
         "browser_mutation=false",
         "legacy_14d_scan=false",
-        "live_canonical_learning=true",
+        "live_canonical_learning=false",
         "win5_raw_history=false",
         "retired_win5_schedules=disabled",
         "entry_cron=disabled_public5m_preselection_self_heal",

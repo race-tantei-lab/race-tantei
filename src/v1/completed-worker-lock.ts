@@ -170,7 +170,7 @@ export async function lockCompletedRace(env: CompletedWorkerEnv, raceId: string,
 
   const [model, state, odds] = await Promise.all([
     loadModel(env),
-    loadCompletedFeatureStateForRace(env.DB, race, active),
+    loadCompletedFeatureStateForRace(env.DB, race, active, undefined, { includeHistoricalDelta: true, includeSameDayDelta: false }),
     fetchFastJraOfficialOddsForRace(race.entryUrl, { raceDate: race.raceDate, venue: race.venue, raceNo: race.raceNo }),
   ]);
   const raw = active.map((runner) => model.predict(completedFeatureVector(state, race, runner, active.length)));

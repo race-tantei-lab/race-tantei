@@ -75,7 +75,9 @@ jobs:
       - name: Verify hard T-15 generation boundary
         run: python3 scripts/verify-bodyweight-final-lock.py
       - name: Verify static live isolation and quota safety
-        run: python3 scripts/verify-live-lock-safety.py
+        run: |
+          python3 scripts/verify-live-lock-safety.py
+          python3 scripts/verify-completed-4317-parity.py
       - name: Verify live deadline regression suite
         run: |
           npx --yes tsx tests/race-day-gate-tests.ts

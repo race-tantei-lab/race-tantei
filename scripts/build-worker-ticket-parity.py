@@ -72,7 +72,7 @@ def main() -> int:
                 odds[(race_id, bet_type, combination)] = odd
                 rows.append({"betType": bet_type, "combination": combination, "oddsMin": low, "oddsMax": high})
         runners = [{"horseNo": horse_no} for horse_no in horse_nos]
-        chosen = generator.choose_two(core, neutral_learning, race_id, runners, weights, odds, {}, "parity")
+        chosen = generator.choose_two(core, race_id, runners, weights, odds)
         cases.append({"id": race_id, "horseNos": horse_nos, "weights": weights, "odds": rows, "expected": chosen})
     OUT.write_text(json.dumps({"cases": cases}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(json.dumps({"status": "TICKET_FIXTURE_OK", "cases": len(cases)}, ensure_ascii=False))

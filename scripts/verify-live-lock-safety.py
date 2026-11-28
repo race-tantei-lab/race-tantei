@@ -187,8 +187,8 @@ def main() -> None:
         "WORKER_GENERATION_CROSSED_T15",
         "JRA_OFFICIAL_ODDS_PARSER_VERSION",
         'new Set(["jra-fast-official", "jra-crawl-official"])',
-        "loadCompletedRecencyLearning(",
-        "completedRecencyBetFactor(",
+        "{ includeHistoricalDelta: true, includeSameDayDelta: false }",
+        "const weights = normalizeCompletedWeights(raw);",
         "predictionPolicy: COMPLETED_PREDICTION_POLICY",
     ):
         require_text(lock, needle, "isolated live lock")
@@ -356,13 +356,15 @@ def main() -> None:
     policy = read("src/v1/completed-prediction-policy.ts")
     tickets = read("src/v1/completed-ticket-runtime.ts")
     python_tickets = read("scripts/generate-ten-year-live-bets.py")
-    require_text(policy, "completed-recency-v3-consistent-p02", "production policy identity")
-    require_text(tickets, "COMPLETED_ODDS_SCORE_POWER = 0.2", "ticket scoring")
-    require_text(python_tickets, "ODDS_SCORE_POWER=0.2", "Python ticket parity")
-    require_text(tickets, "scored.sort(", "single-stage candidate scoring")
-    forbid_text(tickets, "candidates.sort((a, b) => (b.valueProduct", "legacy high-odds prefilter")
+    require_text(policy, "completed-4317-restored-v2", "production policy identity")
+    require_text(tickets, "COMPLETED_ODDS_SCORE_POWER = 0.4", "ticket scoring")
+    require_text(python_tickets, "ODDS_SCORE_POWER=0.4", "Python ticket parity")
+    require_text(tickets, "candidates.slice(0, 5)", "frozen five-candidate shortlist")
+    require_text(tickets, "candidates.sort((a, b) => (b.valueProduct", "frozen EV ranking")
+    forbid_text(lock, "loadCompletedRecencyLearning(", "no online runner overlay")
+    forbid_text(lock, "completedRecencyBetFactor(", "no online ticket overlay")
 
-    print("LIVE_LOCK_SAFETY_OK runtime_schema_probe=false runtime_ddl=false primary=1m backup=2m guard_before_heavy=true public_live_mutation=false canonical_learning=true prediction_policy=completed-recency-v3-consistent-p02 quota_budgeted=true")
+    print("LIVE_LOCK_SAFETY_OK runtime_schema_probe=false runtime_ddl=false primary=1m backup=2m guard_before_heavy=true public_live_mutation=false canonical_learning=false prediction_policy=completed-4317-restored-v2 quota_budgeted=true")
 
 
 if __name__ == "__main__":
