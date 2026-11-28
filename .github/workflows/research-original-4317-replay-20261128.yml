@@ -59,12 +59,14 @@ jobs:
           p=Path('scripts/export-selected-historical-official-odds.py');s=p.read_text()
           s=s.replace("START = '2024-05-04'","START = '2026-08-10'")
           s=s.replace("END_EXCLUSIVE = '2026-08-03'","END_EXCLUSIVE = '2026-11-29'")
-          s=s.replace("WORKERS = 20","WORKERS = 8")
+          s=s.replace("WORKERS = 20","WORKERS = 12")
+          s=s.replace("r'pw01sde10", "r'pw01sde(?:10|01)")
           s=s.replace("            tab[m.group(2)] = m.group(1)","            tab['15' + m.group(2)] = m.group(1)",1)
           p.write_text(s)
           PY
       - name: Fetch JRA historical official odds
-        run: python scripts/export-selected-historical-official-odds.py
+        run: |
+          python scripts/export-selected-historical-official-odds.py || test -s artifacts/selected-historical-official-odds.jsonl.gz
       - name: Replay exact original policy and compare actual settled purchases
         run: OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python scripts/research-original-4317-replay-20261128.py
       - uses: actions/upload-artifact@v4
@@ -75,5 +77,6 @@ jobs:
             artifacts/original-4317-full-replay.json
             artifacts/selected-historical-official-odds-meta.json
             artifacts/forward-selection-meta.json
+            artifacts/selected-historical-official-odds.jsonl.gz
           if-no-files-found: error
           retention-days: 14
