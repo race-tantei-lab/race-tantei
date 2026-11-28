@@ -206,8 +206,8 @@ def main() -> None:
         "WORKER_FRESH_GENERATION_STARTED_AFTER_T15",
         "WORKER_GENERATION_CROSSED_T15",
         'new Set(["jra-fast-official", "jra-crawl-official"])',
-        "loadCompletedRecencyLearning(",
-        "completedRecencyBetFactor(",
+        "{ includeHistoricalDelta: true, includeSameDayDelta: false }",
+        "const weights = normalizeCompletedWeights(raw);",
         "predictionPolicy: COMPLETED_PREDICTION_POLICY",
     ):
         require(live, marker, "live lock")
@@ -290,9 +290,9 @@ def main() -> None:
         "fresh_reflection_deadline=15m",
         "runtime_schema_probe=false",
         "official_jra_odds_only=true",
-        "recency_overlay=true",
-        "same_day_feature_delta=true",
-        "prediction_policy=completed-recency-v3-consistent-p02",
+        "recency_overlay=false",
+        "same_day_feature_delta=false",
+        "prediction_policy=completed-4317-restored-v2",
     )
 
 

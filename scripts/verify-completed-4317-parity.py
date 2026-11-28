@@ -21,7 +21,7 @@ for needle in (
     assert needle in live, needle
 for forbidden in ("loadCompletedRecencyLearning(", "completedRecencyBetFactor(", "runnerFactors[index]"):
     assert forbidden not in live, forbidden
-assert 'COMPLETED_PREDICTION_POLICY = "completed-4317-v1"' in policy
+assert 'COMPLETED_PREDICTION_POLICY = "completed-4317-restored-v2"' in policy
 assert "snapshot.predictionPolicy !== COMPLETED_PREDICTION_POLICY" in guard
 for needle in (
     "candidates.append((pr*ov,c,ov,pr))",
@@ -30,4 +30,9 @@ for needle in (
     assert needle in hist, needle
 for forbidden in ("live-recency-learning", "recencyFactor", "same_day"):
     assert forbidden not in py, forbidden
-print("COMPLETED_4317_PARITY_OK roi=431.6505899903346 modelSha="+expected+" recency=false sameDay=false policy=completed-4317-v1")
+tickets=(ROOT/"src/v1/completed-ticket-runtime.ts").read_text(encoding="utf-8")
+assert "COMPLETED_ODDS_SCORE_POWER = 0.4" in tickets
+assert "candidates.slice(0, 5)" in tickets
+assert "ODDS_SCORE_POWER=0.4" in py
+assert "retained=candidates[:5]" in py
+print("COMPLETED_4317_PARITY_OK roi=431.6505899903346 modelSha="+expected+" recency=false sameDay=false policy=completed-4317-restored-v2")
