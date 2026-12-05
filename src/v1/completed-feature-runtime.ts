@@ -426,14 +426,22 @@ export async function loadCompletedFeatureStateForRace(
 export function buildTicketReasonFacts(state: CompletedFeatureState, race: RaceRecord, runners: readonly RunnerRecord[], weights: readonly number[], selected: readonly number[]): TicketReasonFacts {
   const stat=(v:Stat|undefined):Stat|null=>v?[v[0],v[1],v[2]]:null;
   const surface=String(race.surface||"障害"), venue=String(race.venue||""), distance=intNumber(race.distanceM);
+  const histories=runners.map(r=>(state.horseHist.get(horseKey(race.raceId,r))??[]).slice(-5));
+  const bands=["1200m未満","1200〜1599m","1600〜1999m","2000〜2399m","2400〜2999m","3000m以上"];
+  const mean=(values:number[])=>values.length?values.reduce((s,v)=>s+v,0)/values.length:0;
   return {version:1,horses:runners.flatMap((runner,i)=>{
     const horseNo=Number(runner.horseNo);
     if(!selected.includes(horseNo))return [];
     const key=horseKey(race.raceId,runner), jockey=String(runner.jockey||"");
-    const recent=(state.horseHist.get(key)??[]).slice(-3), last=recent[recent.length-1];
+    const five=histories[i], recent=five.slice(-3), last=recent[recent.length-1];
+    const others=histories.filter((h,j)=>j!==i&&h.length>0);
+    const topRate=(h:CompletedHistoryRow[])=>mean(h.map(v=>v.top3));
     return [{horseNo,horseName:String(runner.horseName||""),jockey,modelRank:1+weights.filter(w=>w>weights[i]).length,fieldSize:runners.length,
       recentStarts:recent.length,recentTop3:recent.reduce((n,x)=>n+x.top3,0),lastTop3:last?last.top3===1:null,
       lastDate:last?.date??null,lastDistance:last?.distance??null,lastSurface:last?.surface??null,distance,surface,venue,
+      trackCondition:race.trackCondition??null,distanceBand:bands[mlDistBin(distance)],jockeyTotal:stat(state.jockey.get(jockey)),
+      recentFive:{starts:five.length,top3:five.reduce((s,v)=>s+v.top3,0),wins:five.filter(v=>v.finishPct===1).length,top3LastThree:recent.reduce((s,v)=>s+v.top3,0),avgFinishPct:avg(five,"finishPct",5),avgFinal3fPct:avg(five,"final3fPct",5),avgSpeedMps:avg(five,"speedMps",5)},
+      fieldComparison:{experienced:others.length,avgTop3Rate:mean(others.map(topRate)),avgFinishPct:mean(others.map(h=>avg(h,"finishPct",5))),avgFinal3fPct:mean(others.map(h=>avg(h,"final3fPct",5)))},
       total:stat(state.horseTotal.get(key)),sameSurface:stat(state.horseSurface.get(statKey(key,surface))),
       sameDistance:stat(state.horseDist.get(statKey(key,mlDistBin(distance)))),sameVenue:stat(state.horseVenue.get(statKey(key,venue))),pair:stat(state.pair.get(statKey(key,jockey)))}];
   })};

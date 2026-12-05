@@ -139,11 +139,13 @@ function validateCanonicalWeights(weights: readonly number[]): void {
   }
 }
 
+export type TicketSelectionComparison = { selected:CompletedTicket; sameTypeAlternative?:CompletedTicket; unselectedTypeAlternative?:CompletedTicket };
 export function chooseCompletedTwoTickets(
   horseNos: readonly number[],
   weights: readonly number[],
   rows: readonly OfficialOddsRow[],
   recencyFactor?: (betType: CompletedBetType, officialOdds: number) => number,
+  comparison?:TicketSelectionComparison[],
 ): CompletedTicket[] {
   if (horseNos.length !== weights.length || horseNos.length < 3) throw new Error("completed ticket runner shape is invalid");
   const unique = new Set(horseNos);
@@ -161,6 +163,7 @@ export function chooseCompletedTwoTickets(
   }
 
   const bestByType: CompletedTicket[] = [];
+  const secondByType=new Map<CompletedBetType,CompletedTicket>();
   for (const betType of COMPLETED_BET_ORDER) {
     const candidates: CompletedTicket[] = [];
     for (const pos of positions(betType, horseNos.length)) {
@@ -193,6 +196,7 @@ export function chooseCompletedTwoTickets(
     }));
     scored.sort((a, b) => (b.score - a.score) || (b.predictedProbability - a.predictedProbability) || compareText(a.combination, b.combination));
     bestByType.push(scored[0]);
+    if(comparison&&scored[1])secondByType.set(betType,scored[1]);
   }
   bestByType.sort((a, b) => (b.score - a.score) || (COMPLETED_BET_ORDER.indexOf(a.betType) - COMPLETED_BET_ORDER.indexOf(b.betType)) || compareText(a.combination, b.combination));
   const chosen: CompletedTicket[] = [];
@@ -201,6 +205,7 @@ export function chooseCompletedTwoTickets(
     if (chosen.length === 2) break;
   }
   if (chosen.length !== 2 || new Set(chosen.map((row) => row.betType)).size !== 2) throw new Error("CANONICAL_TWO_DISTINCT_TYPES_FAILED");
+  if(comparison){const excluded=bestByType.find(x=>!chosen.some(y=>y.betType===x.betType));for(const selected of chosen)comparison.push({selected,sameTypeAlternative:secondByType.get(selected.betType),unselectedTypeAlternative:excluded});}
   return chosen;
 }
 
