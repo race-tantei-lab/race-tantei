@@ -15,7 +15,7 @@ assert abs(float(audit["full"]["roiPct"])-431.6505899903346)<1e-9
 for needle in (
     "{ includeHistoricalDelta: true, includeSameDayDelta: false }",
     "const weights = normalizeCompletedWeights(raw);",
-    "weights,\n    fetched.rows,\n  );",
+    "weights,\n    fetched.rows,undefined,selectionComparisons,\n  );",
     "predictionPolicy: COMPLETED_PREDICTION_POLICY",
 ):
     assert needle in live, needle
