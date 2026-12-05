@@ -13,5 +13,8 @@ const facts=buildTicketReasonFacts(st,{raceId:"r",venue:"中山",distanceM:1600,
 assert.equal(facts.horses.length,1);assert.equal(facts.horses[0].modelRank,1);assert.deepEqual(facts.horses[0].sameDistance,[2,0,1]);assert.equal(facts.horses[0].recentTop3,1);
 assert.equal(facts.horses[0].recentFive?.starts,1);assert.equal(facts.horses[0].recentFive?.wins,0);assert.equal(facts.horses[0].fieldComparison?.experienced,0);assert.equal(facts.horses[0].distanceBand,"1600〜1999m");
 const wide=renderPlainTicketReason({...ticket,betType:"ワイド"},runners,{version:1,horses:[{...horse,trackCondition:"重",recentFive:{starts:5,top3:4,wins:2,top3LastThree:2,avgFinishPct:.8,avgFinal3fPct:.7,avgSpeedMps:16},fieldComparison:{experienced:10,avgTop3Rate:.25,avgFinishPct:.5,avgFinal3fPct:.5}},{...horse,horseNo:4}]});
-assert.ok(wide.includes("直近5走で2勝"));assert.ok(wide.includes("25.0%"));assert.ok(wide.includes("今回の馬場状態は重"));assert.ok(!wide.includes("全て3着以内に入ると的中します"));assert.ok(wide.includes("未集計"));
+assert.ok(wide.includes("直近5走で2勝"));assert.ok(wide.includes("25.0%"));assert.ok(wide.includes("今回の馬場状態は重"));assert.ok(!wide.includes("全て3着以内に入ると的中します"));assert.ok(wide.includes("モデル入力にありません"));
+const explained={...horse,modelExplanation:{referenceName:"比較馬",referenceNo:7,referenceRank:6,actualProbability:.4,referenceProbability:.2,factors:[{label:"同距離帯の勝率",actual:"40%",reference:"10%",effect:.7},{label:"斤量",actual:"58kg",reference:"54kg",effect:-.1}]}};
+const reason=renderPlainTicketReason(ticket,runners,{version:1,horses:[explained,{...horse,horseNo:4}]});
+assert.ok(reason.includes("同距離帯の勝率は40%"));assert.ok(reason.includes("評価を下げた主な判断分岐"));assert.ok(reason.includes("斤量は58kg"));assert.ok(reason.includes("比較馬"));assert.ok(reason.includes("個別項目単独の因果効果ではありません"));
 console.log("PLAIN_TICKET_REASONS_OK");
