@@ -1,3 +1,4 @@
+import type { TicketReasonFacts } from "./plain-ticket-reasons.js";
 import { COMPLETED_MODEL_SHA256, COMPLETED_MODEL_VERSION } from "./completed-feature-runtime.js";
 import { ensureCompletedFinalImmutability } from "./completed-final-invariants.js";
 import { COMPLETED_PREDICTION_POLICY } from "./completed-prediction-policy.js";
@@ -38,6 +39,7 @@ type CachedOfficialPreview = {
   oddsSnapshotSha256?: string;
   onlineLearning?: unknown;
   runnerRecencyFactors?: unknown;
+  ticketReasonFacts?: TicketReasonFacts;
   tickets?: CompletedTicket[];
   courseBets?: CompletedCourseBet[];
 };
@@ -295,6 +297,7 @@ async function commitOfficialPreview(
     onlineLearning: snapshot.onlineLearning ?? null,
     runnerRecencyFactors: snapshot.runnerRecencyFactors ?? null,
     tickets: snapshot.tickets,
+    ticketReasonFacts: snapshot.ticketReasonFacts ?? null,
   }, now, startMs);
 }
 

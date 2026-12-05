@@ -1,3 +1,4 @@
+import type { TicketReasonFacts } from "./plain-ticket-reasons.js";
 import {
   COMPLETED_MODEL_SHA256,
   COMPLETED_MODEL_VERSION,
@@ -20,6 +21,7 @@ type MetaRow = { key: string; value: string };
 type ChunkRow = { seq: number; dataB64: string };
 type PublicRow = { betType: string; combination: string; assumedOdds: number; courseCount: number };
 type FinalPayload = {
+  ticketReasonFacts?: TicketReasonFacts;
   sourceModel?: string;
   modelSha256?: string;
   tickets?: CompletedTicket[];
@@ -27,6 +29,7 @@ type FinalPayload = {
 
 export type FixedTicketEvidence = CompletedTicket & {
   horseNames: string[];
+  ticketReasonFacts?: TicketReasonFacts;
   evidenceSource: "fixed-snapshot" | "recomputed-from-public-lock";
 };
 
@@ -98,7 +101,7 @@ async function finalSnapshot(db: D1Database, raceId: string, runners: RunnerReco
     if (parsed.sourceModel !== COMPLETED_MODEL_VERSION || parsed.modelSha256 !== COMPLETED_MODEL_SHA256 || !Array.isArray(parsed.tickets) || parsed.tickets.length !== 2) return null;
     if (new Set(parsed.tickets.map((ticket) => ticket.betType)).size !== 2) return null;
     if (parsed.tickets.some((ticket) => !ticket.combination || !Number.isFinite(ticket.predictedProbability) || ticket.predictedProbability <= 0 || !Number.isFinite(ticket.officialOdds) || ticket.officialOdds <= 0 || !Number.isFinite(ticket.valueProduct) || !Number.isFinite(ticket.score))) return null;
-    return parsed.tickets.map((ticket) => ({ ...ticket, horseNames: namesFor(ticket, runners), evidenceSource: "fixed-snapshot" as const }));
+    return parsed.tickets.map((ticket) => ({ ...ticket, horseNames: namesFor(ticket, runners), ticketReasonFacts: parsed.ticketReasonFacts, evidenceSource: "fixed-snapshot" as const }));
   } catch {
     return null;
   }
@@ -169,6 +172,7 @@ export async function loadFixedTicketEvidenceSnapshotOnly(db: D1Database, raceId
     return parsed.tickets.map((ticket) => ({
       ...ticket,
       horseNames: ticket.horses.map((horseNo) => names.get(Number(horseNo)) || ""),
+      ticketReasonFacts: parsed.ticketReasonFacts,
       evidenceSource: "fixed-snapshot" as const,
     }));
   } catch {

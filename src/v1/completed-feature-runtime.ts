@@ -1,3 +1,4 @@
+import type { TicketReasonFacts } from "./plain-ticket-reasons.js";
 import type { RaceRecord, RunnerRecord } from "./types";
 
 export const COMPLETED_MODEL_VERSION = "ten-year-completed-model";
@@ -419,4 +420,21 @@ export async function loadCompletedFeatureStateForRace(
     }
   }
   return state;
+}
+
+/** Record only the selected horses' actual prediction-time inputs, without new DB reads or predictions. */
+export function buildTicketReasonFacts(state: CompletedFeatureState, race: RaceRecord, runners: readonly RunnerRecord[], weights: readonly number[], selected: readonly number[]): TicketReasonFacts {
+  const stat=(v:Stat|undefined):Stat|null=>v?[v[0],v[1],v[2]]:null;
+  const surface=String(race.surface||"障害"), venue=String(race.venue||""), distance=intNumber(race.distanceM);
+  return {version:1,horses:runners.flatMap((runner,i)=>{
+    const horseNo=Number(runner.horseNo);
+    if(!selected.includes(horseNo))return [];
+    const key=horseKey(race.raceId,runner), jockey=String(runner.jockey||"");
+    const recent=(state.horseHist.get(key)??[]).slice(-3), last=recent[recent.length-1];
+    return [{horseNo,horseName:String(runner.horseName||""),jockey,modelRank:1+weights.filter(w=>w>weights[i]).length,fieldSize:runners.length,
+      recentStarts:recent.length,recentTop3:recent.reduce((n,x)=>n+x.top3,0),lastTop3:last?last.top3===1:null,
+      lastDate:last?.date??null,lastDistance:last?.distance??null,lastSurface:last?.surface??null,distance,surface,venue,
+      total:stat(state.horseTotal.get(key)),sameSurface:stat(state.horseSurface.get(statKey(key,surface))),
+      sameDistance:stat(state.horseDist.get(statKey(key,mlDistBin(distance)))),sameVenue:stat(state.horseVenue.get(statKey(key,venue))),pair:stat(state.pair.get(statKey(key,jockey)))}];
+  })};
 }

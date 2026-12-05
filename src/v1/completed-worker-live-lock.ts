@@ -1,9 +1,10 @@
+import type { TicketReasonFacts } from "./plain-ticket-reasons.js";
 import {
   bodyWeightSnapshotMatchesRunners,
   resolveOfficialBodyWeights,
   type OfficialBodyWeightSnapshot,
 } from "./bodyweight-refresh";
-import { COMPLETED_MODEL_SHA256, COMPLETED_MODEL_VERSION, completedFeatureVector, loadCompletedFeatureStateForRace } from "./completed-feature-runtime";
+import { COMPLETED_MODEL_SHA256, COMPLETED_MODEL_VERSION, completedFeatureVector, buildTicketReasonFacts, loadCompletedFeatureStateForRace } from "./completed-feature-runtime";
 import { loadCompletedModelRuntime, type CompletedModelRuntime } from "./completed-model-runtime";
 import type { CompletedRecencyAudit, CompletedRunnerRecencyDetail } from "./completed-recency-learning";
 import {
@@ -78,6 +79,7 @@ type PreviewSnapshot = {
   oddsSnapshotSha256: string;
   onlineLearning?: CompletedRecencyAudit;
   runnerRecencyFactors?: CompletedRunnerRecencyDetail[];
+  ticketReasonFacts?: TicketReasonFacts;
   tickets: CompletedTicket[];
   courseBets: CompletedCourseBet[];
   shadowResearch?: CompletedShadowPortfolio[];
@@ -450,6 +452,7 @@ async function generatePreview(db: D1Database, model: CompletedModelRuntime, rac
     fetched.rows,
   );
   const courseBets = completedCourseBets(tickets);
+  const ticketReasonFacts = buildTicketReasonFacts(state, refreshed.race, refreshed.runners, weights, tickets.flatMap(t=>t.horses));
   // Both optional research policies are CPU-heavy and counterfactual.
   // NEVER run either when we are inside the T-30 live ticket protection window.
   // This is evaluated AFTER JRA odds fetch, at the actual current time, so a
@@ -499,6 +502,7 @@ async function generatePreview(db: D1Database, model: CompletedModelRuntime, rac
     oddsParserVersion: JRA_OFFICIAL_ODDS_PARSER_VERSION,
     oddsSnapshotSha256: await sha256Hex(canonicalOddsRows(fetched.rows)),
     tickets,
+    ticketReasonFacts,
     courseBets,
     shadowResearch,
     shadowResearchError,
@@ -554,6 +558,7 @@ async function commitSnapshot(db: D1Database, raceId: string, snapshot: PreviewS
     onlineLearning: snapshot.onlineLearning ?? null,
     runnerRecencyFactors: snapshot.runnerRecencyFactors ?? null,
     tickets: snapshot.tickets,
+    ticketReasonFacts: snapshot.ticketReasonFacts ?? null,
     // Immutable research-only candidate comparison, not a public prediction.
     shadowResearch: snapshot.shadowResearch ?? null,
     shadowResearchError: snapshot.shadowResearchError ?? null,

@@ -1,3 +1,4 @@
+import { renderPlainTicketReason } from "./v1/plain-ticket-reasons.js";
 import core from "./public-site-entry-v37-core.js";
 import { NORMAL_HOME_SNAPSHOT } from "./normal-home-snapshot.js";
 import { RECENT_HOME_CALENDAR_SNAPSHOT } from "./recent-home-calendar-snapshot.js";
@@ -356,8 +357,7 @@ function staticRaceDetail(raceId: string): Response | null {
     betPanel = "<section data-race-panel=\"bets\"><div class=\"section-title\"><h2>確定買い目</h2><span class=\"status buy\">固定済み</span></div>"+blocks+"</section>";
     const tickets = evidence?.tickets ?? [];
     reasonPanel = "<section id=\"race-panel-reason\" data-race-panel=\"reason\" hidden><div class=\"section-title\"><h2>買い目の理由</h2></div><div class=\"ticket-reason-list\">"+tickets.map((ticket) => {
-      const names = ticket.horses.map((horseNo) => String(horseNo)+"番 "+String(evidence?.horseNames?.[String(horseNo)] ?? "")).join(" / ");
-      return "<article class=\"ticket-reason-card\" data-ticket-reason=\""+esc(ticket.betType)+":"+esc(ticket.combination)+"\"><strong>"+esc(ticket.betType)+" "+esc(ticket.combination)+"</strong><div>"+esc(names)+"</div><div>この組合せが当たる推定確率：<b>"+(ticket.predictedProbability*100).toFixed(2)+"%</b></div><div>JRA公式オッズ：<b>"+ticket.officialOdds.toFixed(1)+"倍</b></div><div>推定確率 × 公式オッズ：<b>"+ticket.valueProduct.toFixed(4)+"</b></div><div>買い目の評価点：<b>"+ticket.score.toFixed(6)+"</b></div><p><b>選ばれた理由：</b>発走前に保存された最終確定時の予測値とJRA公式オッズです。quota-lock中も再計算せず、この固定済み正本を表示しています。</p></article>";
+      return renderPlainTicketReason(ticket,ticket.horses.map(horseNo=>({horseNo,horseName:evidence?.horseNames?.[String(horseNo)]??""})));
     }).join("")+"</div></section>";
   } else {
     betPanel = "<section data-race-panel=\"bets\"><div class=\"section-title\"><h2>買い目</h2></div><p>"+esc(stateLabel)+"</p></section>";
