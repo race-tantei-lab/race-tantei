@@ -426,14 +426,14 @@ function explanationValue(name:string,v:number):string {
  if(name==="top3Last3")return v+"回";
  return v+"戦";
 }
-export function attachModelExplanations(facts:TicketReasonFacts,model:CompletedModelRuntime,vectors:readonly number[][],raw:readonly number[],runners:readonly RunnerRecord[]):void {
+export function attachModelExplanations(facts:TicketReasonFacts,model:CompletedModelRuntime,vectors:readonly number[][],raw:readonly number[],runners:readonly RunnerRecord[],leaves?:readonly Float64Array[]):void {
  if(!model.explainAgainst||runners.length<2)return;
  const ordered=raw.map((_,i)=>i).sort((a,b)=>raw[b]-raw[a]||a-b);
  for(const f of facts.horses){
   const i=runners.findIndex(r=>Number(r.horseNo)===f.horseNo);
   if(i<0)continue;
   const others=ordered.filter(j=>j!==i), j=others[Math.floor((others.length-1)/2)];
-  const result=model.explainAgainst(vectors[i],vectors[j]);
+  const result=model.explainAgainst(vectors[i],vectors[j],leaves?.[i],leaves?.[j]);
   const factors=result.contributions.flatMap((effect,k)=>{
     const name=COMPLETED_FEATURE_NAMES[k],label=EXPLANATION_LABELS[name];
     return label&&Math.abs(effect)>1e-10?[{label,actual:explanationValue(name,vectors[i][k]),reference:explanationValue(name,vectors[j][k]),effect}]:[];
@@ -482,7 +482,9 @@ async function generatePreview(db: D1Database, model: CompletedModelRuntime, rac
     { includeHistoricalDelta: true, includeSameDayDelta: false },
   );
   const vectors = refreshed.runners.map((runner) => completedFeatureVector(state, refreshed.race, runner, refreshed.runners.length));
-  const raw = vectors.map((vector) => model.predict(vector));
+  // Same predictor and summation order; capture leaf values for read-only explanation.
+  const traced=model.predictWithLeaves?vectors.map(vector=>model.predictWithLeaves!(vector)):undefined;
+  const raw = traced?traced.map(x=>x.probability):vectors.map((vector) => model.predict(vector));
   const weights = normalizeCompletedWeights(raw);
   const fetched = await fetchFastJraOfficialOddsForRace(refreshed.race.entryUrl, { raceDate: refreshed.race.raceDate, venue: refreshed.race.venue, raceNo: refreshed.race.raceNo });
   const oddsFetchedAt = iso();
@@ -494,9 +496,10 @@ async function generatePreview(db: D1Database, model: CompletedModelRuntime, rac
   const courseBets = completedCourseBets(tickets);
   const ticketReasonFacts = buildTicketReasonFacts(state, refreshed.race, refreshed.runners, weights, tickets.flatMap(t=>t.horses));
   // Explain already-computed predictions only; never feed explanation results into selection.
-  // Preserve the critical lock window and existing Free Worker budget protections.
-  if (model.explainAgainst && startMs - Date.now() > FINAL_LOCK_ARM_MS) {
-    try { attachModelExplanations(ticketReasonFacts, model, vectors, raw, refreshed.runners); }
+  // Reuse already visited leaf values; only walk the common prefix of each tree.
+  // No extra full predictions, DB reads, or external requests even in the final window.
+  if (model.explainAgainst && traced) {
+    try { attachModelExplanations(ticketReasonFacts, model, vectors, raw, refreshed.runners,traced.map(x=>x.leaves)); }
     catch { /* explanation is optional; the canonical prediction is unchanged */ }
   }
   // Both optional research policies are CPU-heavy and counterfactual.
