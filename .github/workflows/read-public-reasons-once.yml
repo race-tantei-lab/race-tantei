@@ -1,0 +1,39 @@
+name: Read public race explanations once
+on:
+  push:
+    branches: [audit/read-live-reasons-20261205]
+permissions:
+  contents: read
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Fetch public pages without modifying predictions
+        run: |
+          python3 - <<'PY'
+          import urllib.request, re
+          from html.parser import HTMLParser
+          class Reasons(HTMLParser):
+              def __init__(self):
+                  super().__init__(); self.depth=0; self.data=[]; self.cards=[]
+              def handle_starttag(self,tag,attrs):
+                  if tag=='article':
+                      if self.depth: self.depth+=1
+                      elif 'data-ticket-reason' in dict(attrs): self.depth=1;self.data=[]
+              def handle_endtag(self,tag):
+                  if tag=='article' and self.depth:
+                      self.depth-=1
+                      if not self.depth:self.cards.append(' '.join(' '.join(self.data).split()))
+              def handle_data(self,data):
+                  if self.depth:self.data.append(data)
+          base='https://race-tantei-phase0.race-tantei.workers.dev'
+          for rid in ['2026-12-05-chukyo-12','2026-12-05-nakayama-09','2026-12-05-hanshin-08']:
+              try:
+                  req=urllib.request.Request(base+'/races/'+rid,headers={'User-Agent':'race-tantei read-only verification'})
+                  with urllib.request.urlopen(req,timeout=20) as res: html=res.read().decode('utf-8')
+                  p=Reasons();p.feed(html)
+                  print('LIVE_RACE',rid,'CARDS',len(p.cards),flush=True)
+                  for card in p.cards: print('LIVE_REASON',rid,card,flush=True)
+              except Exception as e: print('LIVE_READ_ERROR',rid,str(e),flush=True)
+          PY
