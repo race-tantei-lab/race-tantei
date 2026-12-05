@@ -182,7 +182,7 @@ function currentGuideBody(): string {
     <div class="guide-step"><span class="step-no">2</span><div><b>「次の買い目」を確認</b><p>ホームには次の未発走対象レースを表示します。まだ確定前なら公開期限、確定済みなら「公開済み」と表示します。</p></div></div>
     <div class="guide-step"><span class="step-no">3</span><div><b>開催中も予想は更新</b><p>前のレースが終了して結果・払戻が確定すると、その情報を継続学習へ追加し、後続レースの馬別評価と買い目評価へ反映します。</p></div></div>
     <div class="guide-step"><span class="step-no">4</span><div><b>発走15分前までに確定</b><p>JRA公式オッズだけを使った保存済み予想を確定します。確定後の買い目は変更しません。</p></div></div>
-    <div class="guide-step"><span class="step-no">5</span><div><b>買い目の理由を見る</b><p>対象レースでは、各買い目の推定確率、JRA公式オッズ、確率×オッズ、買い目の評価点を確認できます。直近結果の反映状況も表示します。</p></div></div>
+    <div class="guide-step"><span class="step-no">5</span><div><b>買い目の理由を見る</b><p>対象レースでは、予想時に保存した近走成績・距離やコースの実績・騎手とのコンビ実績と、買い目の狙いを文章で確認できます。過去の詳細記録がない場合は未保存と表示します。</p></div></div>
     <div class="guide-step"><span class="step-no">6</span><div><b>レース後に結果を精算</b><p>的中・不的中・返還を確定し、その精算結果は後続レースや次開催の直近学習へ利用します。公開済みの過去買い目は書き換えません。</p></div></div>
   </section>
 

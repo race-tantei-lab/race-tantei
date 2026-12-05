@@ -1,3 +1,4 @@
+import { renderPlainTicketReason } from "./v1/plain-ticket-reasons.js";
 import publicSite from "./public-site-entry-v21.js";
 import backgroundSyncSite from "./public-site-entry-v19.js";
 import { loadFixedTicketEvidence, loadFixedTicketEvidenceSnapshotOnly, type FixedTicketEvidence } from "./v1/completed-fixed-ticket-explanation.js";
@@ -41,23 +42,13 @@ async function savePriorLearningAudit(db: D1Database, readiness: PriorLearningRe
 }
 
 function ticketReasonHtml(ticket: FixedTicketEvidence): string {
-  const names = ticket.horses.map((horseNo, index) => `${horseNo}番 ${ticket.horseNames[index] || ""}`.trim()).join(" / ");
-  return `<article class="ticket-reason-card" data-ticket-reason="${esc(ticket.betType)}:${esc(ticket.combination)}">
-    <div class="ticket-reason-head"><div><strong>${esc(ticket.betType)} ${esc(ticket.combination)}</strong><span>${esc(names)}</span></div></div>
-    <div class="ticket-reason-metrics">
-      <div><span>組合せ予測確率</span><b>${pct(ticket.predictedProbability)}</b></div>
-      <div><span>JRA公式オッズ</span><b>${ticket.officialOdds.toFixed(1)}倍</b></div>
-      <div><span>確率 × オッズ</span><b>${num(ticket.valueProduct)}</b></div>
-      <div><span>最終スコア</span><b>${num(ticket.score, 6)}</b></div>
-    </div>
-    <p><b>選ばれた理由：</b>この券種の全組合せの中で「予測確率 × 公式オッズ」の上位5候補に残り、その5候補を最終スコアで比べて券種代表になりました。6券種の代表から異なる2券種を選ぶ最終選考でも残ったため、この買い目を採用しています。</p>
-  </article>`;
+  return renderPlainTicketReason(ticket,ticket.horses.map((horseNo,i)=>({horseNo,horseName:ticket.horseNames[i]})),ticket.ticketReasonFacts,ticket.evidenceSource==="fixed-snapshot");
 }
 
 function reasonSection(tickets: FixedTicketEvidence[]): string {
   return `<section id="race-panel-reason" class="card ticket-reasons" data-race-panel="reason">
     <div class="section-title ticket-reasons-title"><h2>根拠</h2><span>この2点が選ばれた理由</span></div>
-    <p class="ticket-reason-rule">各券種で「予測確率 × JRA公式オッズ」上位5候補 → 最終スコアで券種代表 → 異なる2券種から最終2点、の順で絞っています。</p>
+    <p class="ticket-reason-rule">馬ごとの近走成績・条件別実績と、確定時の配当・的中見込みを確認できます。</p>
     <div class="ticket-reason-list">${tickets.map(ticketReasonHtml).join("")}</div>
   </section>`;
 }

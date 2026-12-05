@@ -1,3 +1,4 @@
+import { renderPlainTicketReason, type TicketReasonFacts } from "./plain-ticket-reasons.js";
 import { highReturnResearchView } from "./high-return-research-view.js";
 import { shell } from "./public-ui.js";
 
@@ -26,7 +27,7 @@ type Ticket = {
   betType?:unknown; combination?:unknown; horses?:unknown; predictedProbability?:unknown;
   officialOdds?:unknown; valueProduct?:unknown; score?:unknown;
 };
-type FinalPayload = { tickets?: Ticket[]; lockedAt?:unknown; generationStartedAt?:unknown;
+type FinalPayload = { ticketReasonFacts?: TicketReasonFacts; tickets?: Ticket[]; lockedAt?:unknown; generationStartedAt?:unknown;
   ticketSelectionModel?:unknown; ticketSelectionModelFallback?:unknown };
 
 function jstDate(now=new Date()):string {
@@ -119,20 +120,7 @@ function reasonHtml(finalRaw:string|null,runners:RunnerRow[]):string {
   try {
     const parsed=JSON.parse(finalRaw) as FinalPayload;
     if(!Array.isArray(parsed.tickets)||parsed.tickets.length!==2)return "";
-    const names=new Map(runners.map((r)=>[Number(r.horseNo),String(r.horseName||"")]));
-    const cards=parsed.tickets.map((t)=>{
-      const horses=Array.isArray(t.horses)?t.horses.map(Number).filter(Number.isFinite):[];
-      const horseText=horses.map((n)=>n+"番 "+(names.get(n)||"")).join(" / ");
-      const probability=Number(t.predictedProbability);
-      const officialOdds=Number(t.officialOdds);
-      const valueProduct=Number(t.valueProduct);
-      const score=Number(t.score);
-      const reasonKey=String(t.betType??"")+":"+String(t.combination??"");
-      return '<article class="reason-card" data-ticket-reason="'+esc(reasonKey)+'"><div class="reason-head"><b>'+esc(t.betType)+' '+esc(t.combination)+'</b><span>'+esc(horseText)+'</span></div>'
-        +'<div class="reason-metrics"><span>この組合せが当たる推定確率：<b>'+(Number.isFinite(probability)?(probability*100).toFixed(2)+"%":"—")+'</b></span><span>JRA公式オッズ：<b>'+(Number.isFinite(officialOdds)?officialOdds.toFixed(1)+"倍":"—")+'</b></span></div>'
-        +'<div class="reason-metrics"><span>推定確率 × 公式オッズ：<b>'+(Number.isFinite(valueProduct)?valueProduct.toFixed(4):"—")+'</b></span><span>買い目の評価点：<b>'+(Number.isFinite(score)?score.toFixed(6):"—")+'</b></span></div>'
-        +'<p><b>選ばれた理由：</b>発走前に保存された最終確定時の予測値とJRA公式オッズです。確定後は再計算せず、固定済みの正本を表示しています。</p></article>';
-    }).join("");
+    const cards=parsed.tickets.map(t=>renderPlainTicketReason(t,runners,parsed.ticketReasonFacts)).join("");
     return '<section id="race-panel-reason" class="card reason-panel" data-race-panel="reason" hidden><div class="section-title"><h2>買い目の理由</h2></div>'+cards+'</section>';
   } catch { return ""; }
 }

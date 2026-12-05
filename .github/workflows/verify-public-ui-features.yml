@@ -139,8 +139,8 @@ jobs:
             ['horses-tab','data-race-tab="horses"'],
             ['ticket-probability','この組合せが当たる推定確率'],
             ['official-odds','JRA公式オッズ'],
-            ['ticket-value-product','推定確率 × 公式オッズ'],
-            ['ticket-final-score','買い目の評価点'],
+            ['ticket-plain-reason','配当と的中の見込み：'],
+            ['ticket-details','確定時の数値を確認'],
             ['selection-explanation','選ばれた理由：'],
             ['runner-list','出走馬'],
             ['tab-activation','function activate(name)'],
@@ -150,7 +150,7 @@ jobs:
           if(actualUi!==process.env.EXPECTED_UI_VERSION) missing.push(`ui-version-header=${actualUi||'missing'} expected=${process.env.EXPECTED_UI_VERSION}`);
           const reasonCount=(html.match(/data-ticket-reason=/g)||[]).length;
           if(reasonCount!==2) missing.push(`ticket-reason-count=${reasonCount}`);
-          for(const forbidden of ['なぜこのレースを選んだか','レース選定用 仮買い目','raceScore','この条件の過去サンプル','補正後ROI']){
+          for(const forbidden of ['なぜこのレースを選んだか','レース選定用 仮買い目','raceScore','この条件の過去サンプル','補正後ROI','買い目の評価点','推定確率 × 公式オッズ']){
             if(html.includes(forbidden)) missing.push('forbidden:'+forbidden);
           }
           if(missing.length){

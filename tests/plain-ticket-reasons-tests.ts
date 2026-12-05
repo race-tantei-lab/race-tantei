@@ -1,0 +1,14 @@
+import { strict as assert } from "node:assert";
+import { renderPlainTicketReason,type TicketHorseReasonFact } from "../src/v1/plain-ticket-reasons.js";
+import { buildTicketReasonFacts,type CompletedFeatureState } from "../src/v1/completed-feature-runtime.js";
+const horse:TicketHorseReasonFact={horseNo:2,horseName:"<テスト馬>",jockey:"試験騎手",modelRank:2,fieldSize:12,recentStarts:3,recentTop3:2,lastTop3:true,lastDate:"2026-11-14",lastDistance:1400,lastSurface:"芝",surface:"芝",distance:1600,venue:"中山",total:[7,1,3],sameSurface:[7,1,3],sameDistance:[2,0,1],sameVenue:[3,1,2],pair:[3,1,2]};
+const ticket={betType:"馬単",combination:"2-4",horses:[2,4],predictedProbability:.12,officialOdds:12};
+const runners=[{horseNo:2,horseName:"<テスト馬>"},{horseNo:4,horseName:"相手"}];
+const html=renderPlainTicketReason(ticket,runners,{version:1,horses:[horse,{...horse,horseNo:4,horseName:"相手",modelRank:4,recentStarts:0,lastTop3:null}]});
+assert.ok(html.includes("12頭中2番手"));assert.ok(html.includes("直近3走では2回3着以内"));assert.ok(html.includes("同じ距離帯は2戦1回3着以内"));assert.ok(html.includes("中山競馬場は3戦2回3着以内"));assert.ok(html.includes("試験騎手騎手とのコンビ")||html.includes("試験騎手とのコンビ"));assert.ok(html.includes("延長"));assert.ok(html.includes("1着")&&html.includes("2着"));assert.ok(html.includes("&lt;テスト馬&gt;")&&!html.includes("<テスト馬>"));
+assert.ok(!html.includes("買い目の評価点"));assert.ok(renderPlainTicketReason(ticket,runners).includes("未保存"));assert.ok(!renderPlainTicketReason(ticket,runners).includes("直近3走"));
+assert.ok(renderPlainTicketReason(ticket,runners,null,false).includes("後から再計算"));
+const st:CompletedFeatureState={generation:"test",throughDate:"2026-11-27",horseHist:new Map([["テスト馬",[{date:"2026-11-14",finishPct:.9,final3fPct:.8,speedMps:15,top3:1,distance:1400,surface:"芝"}]]]),horseTotal:new Map([["テスト馬",[2,0,1]]]),horseSurface:new Map([["テスト馬\u0001芝",[2,0,1]]]),horseDist:new Map([["テスト馬\u00012",[2,0,1]]]),horseVenue:new Map([["テスト馬\u0001中山",[2,0,1]]]),jockey:new Map(),trainer:new Map(),pair:new Map([["テスト馬\u0001試験",[2,0,1]]])};
+const facts=buildTicketReasonFacts(st,{raceId:"r",venue:"中山",distanceM:1600,surface:"芝"} as any,[{horseNo:2,horseName:"テスト馬",jockey:"試験"},{horseNo:4,horseName:"相手"}] as any,[.6,.4],[2]);
+assert.equal(facts.horses.length,1);assert.equal(facts.horses[0].modelRank,1);assert.deepEqual(facts.horses[0].sameDistance,[2,0,1]);assert.equal(facts.horses[0].recentTop3,1);
+console.log("PLAIN_TICKET_REASONS_OK");

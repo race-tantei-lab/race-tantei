@@ -1,3 +1,4 @@
+import { renderPlainTicketReason } from "./plain-ticket-reasons.js";
 import { extractResultLinks, fetchJraPage, pageLooksLikeResult, parseEntryPage, parseResultPage, toResultUrl } from "./jra.js";
 import { parseJraPayoutsFromHtml } from "./jra-payout-fallback.js";
 import { shell } from "./public-ui.js";
@@ -60,8 +61,7 @@ function fixedBetDetailHtml(raceId: string): string {
     return "<div class=\"course-view\" data-course=\""+index+"\" style=\""+(index===0?"":"display:none")+"\"><h3 class=\"course-heading\">"+esc(course)+"</h3><div class=\"bet-table\"><table><thead><tr><th>券種</th><th>組合せ</th><th>オッズ</th><th>購入</th><th>払戻</th></tr></thead><tbody>"+body+"</tbody></table></div></div>";
   }).join("");
   const reasons = (evidence?.tickets ?? []).map((ticket) => {
-    const names = ticket.horses.map((horseNo) => String(horseNo)+"番 "+String(evidence?.horseNames?.[String(horseNo)] ?? "")).join(" / ");
-    return "<article class=\"ticket-reason-card\" data-ticket-reason=\""+esc(ticket.betType)+":"+esc(ticket.combination)+"\"><strong>"+esc(ticket.betType)+" "+esc(ticket.combination)+"</strong><div>"+esc(names)+"</div><div>この組合せが当たる推定確率：<b>"+(ticket.predictedProbability*100).toFixed(2)+"%</b></div><div>JRA公式オッズ：<b>"+ticket.officialOdds.toFixed(1)+"倍</b></div><div>推定確率 × 公式オッズ：<b>"+ticket.valueProduct.toFixed(4)+"</b></div><div>買い目の評価点：<b>"+ticket.score.toFixed(6)+"</b></div><p><b>選ばれた理由：</b>発走前に保存された最終確定時の予測値とJRA公式オッズです。結果確定後も再計算せず、固定済み正本を表示しています。</p></article>";
+      return renderPlainTicketReason(ticket,ticket.horses.map(horseNo=>({horseNo,horseName:evidence?.horseNames?.[String(horseNo)]??""})));
   }).join("");
   const horseRows = evidence ? Object.entries(evidence.horseNames).sort((a,b)=>Number(a[0])-Number(b[0])).map(([no,name]) => "<tr><td>"+esc(no)+"</td><td>"+esc(name)+"</td></tr>").join("") : "";
   return "<nav class=\"race-detail-tabs\" data-race-tabs><button type=\"button\" data-race-tab=\"bets\">予想買い目</button><button type=\"button\" data-race-tab=\"reason\">根拠</button><button type=\"button\" data-race-tab=\"horses\">出走馬</button></nav>"
