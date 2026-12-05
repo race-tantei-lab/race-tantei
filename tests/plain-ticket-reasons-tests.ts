@@ -6,7 +6,7 @@ const horse:TicketHorseReasonFact={horseNo:2,horseName:"<テスト馬>",jockey:"
 const ticket={betType:"馬単",combination:"2-4",horses:[2,4],predictedProbability:.12,officialOdds:12};
 const runners=[{horseNo:2,horseName:"<テスト馬>"},{horseNo:4,horseName:"相手"}];
 const html=renderPlainTicketReason(ticket,runners,{version:1,horses:[horse,{...horse,horseNo:4,horseName:"相手",modelRank:4,recentStarts:0,lastTop3:null}]});
-assert.ok(html.includes("12頭中2番手"));assert.ok(html.includes("直近3走では2回3着以内"));assert.ok(html.includes("同じ距離帯は2戦1回3着以内"));assert.ok(html.includes("中山競馬場は3戦2回3着以内"));assert.ok(html.includes("試験騎手騎手とのコンビ")||html.includes("試験騎手とのコンビ"));assert.ok(html.includes("延長"));assert.ok(html.includes("1着")&&html.includes("2着"));assert.ok(!html.includes("の順で入ると的中します"));assert.ok(html.includes("勝率0.0%"));assert.ok(html.includes("3着内率50.0%"));assert.ok(html.includes("&lt;テスト馬&gt;")&&!html.includes("<テスト馬>"));
+assert.ok(html.includes("判断要因は未保存"));assert.ok(html.includes("直近3走では2回3着以内"));assert.ok(html.includes("同じ距離帯は2戦1回3着以内"));assert.ok(html.includes("中山競馬場は3戦2回3着以内"));assert.ok(html.includes("試験騎手騎手とのコンビ")||html.includes("試験騎手とのコンビ"));assert.ok(html.includes("延長"));assert.ok(html.includes("1着")&&html.includes("2着"));assert.ok(!html.includes("の順で入ると的中します"));assert.ok(html.includes("勝率0.0%"));assert.ok(html.includes("3着内率50.0%"));assert.ok(html.includes("&lt;テスト馬&gt;")&&!html.includes("<テスト馬>"));
 assert.ok(!html.includes("買い目の評価点"));assert.ok(renderPlainTicketReason(ticket,runners).includes("未保存"));assert.ok(!renderPlainTicketReason(ticket,runners).includes("直近3走"));
 assert.ok(renderPlainTicketReason(ticket,runners,null,false).includes("後から再計算"));
 const st:CompletedFeatureState={generation:"test",throughDate:"2026-11-27",horseHist:new Map([["テスト馬",[{date:"2026-11-14",finishPct:.9,final3fPct:.8,speedMps:15,top3:1,distance:1400,surface:"芝"}]]]),horseTotal:new Map([["テスト馬",[2,0,1]]]),horseSurface:new Map([["テスト馬\u0001芝",[2,0,1]]]),horseDist:new Map([["テスト馬\u00012",[2,0,1]]]),horseVenue:new Map([["テスト馬\u0001中山",[2,0,1]]]),jockey:new Map(),trainer:new Map(),pair:new Map([["テスト馬\u0001試験",[2,0,1]]])};
@@ -18,7 +18,7 @@ assert.ok(wide.includes("直近5走で2勝"));assert.ok(wide.includes("25.0%"));
 const explained={...horse,modelExplanation:{referenceName:"比較馬",referenceNo:7,referenceRank:6,actualProbability:.4,referenceProbability:.2,factors:[{label:"同距離帯の勝率",actual:"40%",reference:"10%",effect:.7},{label:"斤量",actual:"58kg",reference:"54kg",effect:-.1}]}};
 const reason=renderPlainTicketReason(ticket,runners,{version:1,horses:[explained,{...horse,horseNo:4}],selectionComparisons:[{betType:"馬単",combination:"2-4",sameType:{betType:"馬単",combination:"4-2",probability:.09,odds:15}}]});
 assert.ok(reason.includes("同じ券種の次点候補"));assert.ok(reason.includes("4-2"));
-assert.ok(reason.includes("同距離帯の勝率は40%"));assert.ok(reason.includes("評価を下げた主な判断分岐"));assert.ok(reason.includes("斤量は58kg"));assert.ok(reason.includes("比較馬"));assert.ok(reason.includes("個別項目単独の因果効果ではありません"));
+assert.ok(reason.includes("同距離帯の勝率は40%"));assert.ok(reason.includes("不安材料"));assert.ok(reason.includes("斤量は58kg"));assert.ok(reason.includes("比較馬"));assert.ok(reason.includes("各項目単独の因果効果ではありません"));assert.ok(reason.includes("この組合せを選んだ理由"));assert.ok(reason.includes("2番 &lt;テスト馬&gt;を1着とした理由"));assert.ok(reason.includes("4番"));assert.ok(reason.includes("この違いがモデルの評価を押し上げた"));assert.ok(reason.includes("この違いがモデルの評価を下げた"));
 // Two-tree fixture: tree 1 splits feature 0; tree 2 splits feature 1.
 // Exact path differences must sum to the unchanged model log-odds difference.
 const buf=new ArrayBuffer(40+8+6*24), dv=new DataView(buf);
@@ -36,4 +36,6 @@ const ta=model.predictWithLeaves!(actual), tr=model.predictWithLeaves!(reference
 assert.equal(ta.probability,before);assert.equal(tr.probability,baseline);
 assert.deepEqual(model.explainAgainst!(actual,reference,ta.leaves,tr.leaves),explanation);
 assert.equal(model.predict(actual),before);assert.equal(model.explainAgainst!(actual,actual).difference,0);
+const plain=(html:string)=>html.replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim();
+console.log("ACTUAL_RENDER_TEST_FIXTURE",plain(reason));
 console.log("PLAIN_TICKET_REASONS_OK");
