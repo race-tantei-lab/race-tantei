@@ -31,5 +31,8 @@ const before=model.predict(actual), baseline=model.predict(reference), explanati
 assert.ok(Math.abs(explanation.contributions[0]-1.1)<1e-12);assert.ok(Math.abs(explanation.contributions[1]+.5)<1e-12);
 const logit=(v:number)=>Math.log(v/(1-v));
 assert.ok(Math.abs(explanation.difference-(logit(before)-logit(baseline)))<1e-12);
+const ta=model.predictWithLeaves!(actual), tr=model.predictWithLeaves!(reference);
+assert.equal(ta.probability,before);assert.equal(tr.probability,baseline);
+assert.deepEqual(model.explainAgainst!(actual,reference,ta.leaves,tr.leaves),explanation);
 assert.equal(model.predict(actual),before);assert.equal(model.explainAgainst!(actual,actual).difference,0);
 console.log("PLAIN_TICKET_REASONS_OK");
