@@ -13,7 +13,8 @@ export type TicketHorseReasonFact = {
   trackCondition?: string|null; distanceBand?: string; jockeyTotal?:RaceReasonStat|null;
   modelExplanation?: {referenceName:string;referenceNo:number;referenceRank:number;actualProbability:number;referenceProbability:number;factors:{label:string;actual:string;reference:string;effect:number}[]};
 };
-export type TicketReasonFacts = { version:1; horses:TicketHorseReasonFact[] };
+type ComparisonTicket={betType:string;combination:string;probability:number;odds:number};
+export type TicketReasonFacts = { version:1; horses:TicketHorseReasonFact[]; selectionComparisons?:{betType:string;combination:string;sameType?:ComparisonTicket;otherType?:ComparisonTicket}[] };
 type Ticket = { betType?:unknown; combination?:unknown; horses?:unknown; predictedProbability?:unknown; officialOdds?:unknown };
 type NameRow = { horseNo:number; horseName?:string|null; jockey?:string|null };
 function esc(v:unknown):string {
@@ -87,7 +88,15 @@ export function renderPlainTicketReason(ticket:Ticket,runners:readonly NameRow[]
   const balance=Number.isFinite(p)&&p>0&&p<=1&&Number.isFinite(o)&&o>0
     ?(p*o>1?"確定時のオッズに対して、モデルの的中見積もりは損益分岐点を上回っていました。":"確定時のオッズに対して、モデルの的中見積もりは損益分岐点以下でした。")
     :"当時のオッズと的中見積もりを十分に確認できません。";
-  return head+'<p style="font-size:13px;line-height:1.75"><b>選ばれた理由：</b>'+esc(allSaved?"各馬のモデル内の判断分岐と、予想時の実績を示します。買い目自体は馬の評価と確定時の公式オッズから選定されています。":"当時の馬ごとの詳細な判断材料は残っていません。")+'</p>'+parts+
+  const selection=facts?.selectionComparisons?.find(x=>x.betType===bt&&x.combination===combo);
+  const comparisonText=(other:ComparisonTicket|undefined,label:string)=>{
+    if(!other||!Number.isFinite(p)||!Number.isFinite(o))return '';
+    const pHigher=p>other.probability?'高く':p<other.probability?'低く':'同じで';
+    const oHigher=o>other.odds?'高い':o<other.odds?'低い':'同じ';
+    return label+'（'+other.betType+' '+other.combination+'、モデルの的中見積もり'+(100*other.probability).toFixed(1)+'%、'+other.odds.toFixed(1)+'倍）に比べ、この組合せは的中見積もりが'+pHigher+'、オッズは'+oHigher+'。現行の選定規則は配当の高さだけでなく的中見積もりをより重視しており、この候補が上位になりました。';
+  };
+  const selectionText=selection?[comparisonText(selection.sameType,'同じ券種の次点候補'),comparisonText(selection.otherType,'採用されなかった券種の最上位候補')].filter(Boolean).join(''):'';
+  return head+'<p style="font-size:13px;line-height:1.75"><b>選ばれた理由：</b>'+esc(allSaved?"各馬のモデル内の判断分岐と、予想時の実績を示します。買い目自体は馬の評価と確定時の公式オッズから選定されています。":"当時の馬ごとの詳細な判断材料は残っていません。")+'</p>'+parts+(selectionText?'<p style="font-size:13px;line-height:1.75"><b>他の買い目と比較した理由：</b>'+esc(selectionText)+'</p>':'')+
     '<p style="font-size:13px;line-height:1.75"><b>配当と的中の見込み：</b>'+esc(balance)+'</p><details style="margin-top:8px"><summary>確定時の数値を確認</summary><p>この組合せが当たる推定確率：'+esc(probability)+'　JRA公式オッズ：'+esc(odds)+'</p></details>'+
     '<p style="font-size:11px;opacity:.8">戦績は保存データ内の記録です。モデルの判断分岐の比較は特定の比較馬に依存します。予測値は実際の的中率や利益を保証しません。</p></article>';
 }
