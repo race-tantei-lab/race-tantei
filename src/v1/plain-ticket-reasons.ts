@@ -30,39 +30,51 @@ function role(type:string,index:number):string {
   if(type==="馬連")return "1・2着の一角";
   return "3着以内の一角";
 }
-function modelParagraph(f:TicketHorseReasonFact):string {
-  const e=f.modelExplanation;if(!e)return '当時のモデルの判断要因は未保存です。';
-  const good=e.factors.filter(x=>x.effect>0).slice(0,3),bad=e.factors.filter(x=>x.effect<0).slice(0,2);
-  const describe=(x:typeof e.factors[number])=>x.label+'は'+x.actual+'（比較馬：'+x.reference+'）';
-  const lines=['同じレースの比較馬（'+e.referenceNo+'番 '+e.referenceName+'、モデル'+e.referenceRank+'位）と比べ、'];
-  lines.push(good.length?'モデルの評価を押し上げた主な判断分岐は、'+good.map(describe).join('、')+'。':'評価を押し上げた判断分岐は確認できませんでした。');
-  if(bad.length)lines.push('一方、評価を下げた主な判断分岐は、'+bad.map(describe).join('、')+'。');
-  lines.push('実際のモデルの各決定木を比較し、最初に判断が分かれた項目にその木の出力差を割り当てています。複数条件の組合せを含むため、個別項目単独の因果効果ではありません。');
-  return lines.join('');
+type Factor=NonNullable<TicketHorseReasonFact["modelExplanation"]>["factors"][number];
+function cleanValue(v:string):string {
+  return v.replace("（モデルの少数実績補正込み）","（補正後）")
+    .replace("（相対順位、上位ほど100%に近い。欠測時の既定値を含む）","（上位ほど100%に近い指標）").trim();
+}
+function factorEvidence(f:TicketHorseReasonFact,x:Factor):string {
+  const name=x.label, actual=cleanValue(x.actual), comparison=cleanValue(x.reference);
+  const r=f.recentFive;
+  let fact:string|null=null;
+  if(name.startsWith("同距離帯"))fact=stats("今回と同じ距離帯"+(f.distanceBand?"（"+f.distanceBand+"）":""),f.sameDistance);
+  else if(name.startsWith("同競馬場"))fact=stats(f.venue+"競馬場",f.sameVenue);
+  else if(name.startsWith("同じ走路"))fact=stats("今回と同じ"+f.surface,f.sameSurface);
+  else if(name.startsWith("馬と騎手のコンビ"))fact=stats((f.jockey||"同じ")+"騎手とのコンビ",f.pair);
+  else if(name.startsWith("騎手の"))fact=stats((f.jockey||"今回の")+"騎手の実績",f.jockeyTotal??null);
+  else if(name.startsWith("通算"))fact=stats("通算",f.total);
+  else if(name==="直近3走の3着以内回数"&&f.recentStarts>0)fact="直近"+f.recentStarts+"走では"+f.recentTop3+"回3着以内";
+  else if(name==="前走3着以内か"&&f.lastTop3!==null)fact=f.lastTop3?"前走は3着以内":"前走は3着外";
+  else if(name.includes("着順")&&r&&r.starts>0)fact="直近"+r.starts+"走で"+r.wins+"勝、3着以内"+r.top3+"回";
+  else if(name==="前走からの距離差"&&f.lastDistance&&f.distance!==f.lastDistance)fact="前走"+f.lastDistance+"mから今回は"+f.distance+"mに"+(f.distance>f.lastDistance?"延長":"短縮");
+  else if(name==="走路変更の有無"&&f.lastSurface)fact="前走は"+f.lastSurface+"、今回は"+f.surface;
+  const observed=fact?fact+"。":"";
+  const values=name+"は"+actual+"、比較馬（"+f.modelExplanation!.referenceNo+"番 "+f.modelExplanation!.referenceName+"）は"+comparison+"。";
+  return observed+values+(x.effect>0?"この違いがモデルの評価を押し上げた。":"この違いがモデルの評価を下げた。");
+}
+function distinctFactors(factors:Factor[],positive:boolean,limit:number):Factor[]{
+  const used=new Set<string>(),out:Factor[]=[];
+  const group=(s:string)=>s.replace(/(?:勝率|3着内率|出走数|騎乗数)$/,"").replace(/^前走の上がり3ハロン$|^直近[35]走の上がり3ハロン$/,"末脚").replace(/^前走の着順$|^直近[35]走の着順$|^前走3着以内か$|^直近3走の3着以内回数$/,"近走着順");
+  for(const x of factors.filter(x=>positive?x.effect>0:x.effect<0).sort((a,b)=>Math.abs(b.effect)-Math.abs(a.effect))){
+    const k=group(x.label);if(used.has(k))continue;used.add(k);out.push(x);if(out.length>=limit)break;
+  }return out;
 }
 function horseParagraph(f:TicketHorseReasonFact):string {
-  const lines:string[]=[modelParagraph(f)];
-  const r=f.recentFive, c=f.fieldComparison;
-  if(r&&r.starts>0){
-    const pct=(n:number)=>(n*100).toFixed(1)+"%";
-    lines.push("直近"+r.starts+"走で"+r.wins+"勝、3着以内"+r.top3+"回（"+pct(r.top3/r.starts)+"）。");
-    if(c&&c.experienced>0){
-      const diff=(v:number,base:number)=>v===base?"と同じ":v>base?"を上回る":"を下回る";
-      lines.push("今回の他の出走馬のうち近走記録がある"+c.experienced+"頭の平均3着内率"+pct(c.avgTop3Rate)+diff(r.top3/r.starts,c.avgTop3Rate)+"。");
-      lines.push("近走の着順の相対的位置は"+pct(r.avgFinishPct)+"（他馬平均"+pct(c.avgFinishPct)+"）、上がり3ハロンの相対順位指標は"+pct(r.avgFinal3fPct)+"（他馬平均"+pct(c.avgFinal3fPct)+"）。いずれも高いほど上位。上がりの欠測にはモデルの既定値を含みます。");
-    }
+  const e=f.modelExplanation;
+  if(e){
+    const good=distinctFactors(e.factors,true,3);
+    return good.length?good.map(x=>factorEvidence(f,x)).join(""):"比較馬より評価を押し上げた項目は確認できませんでした。";
   }
-  if(f.recentStarts>0){
-    lines.push("直近"+f.recentStarts+"走では"+f.recentTop3+"回3着以内"+(f.lastTop3===true?"で、前走も3着以内":f.lastTop3===false?"。前走は3着外":"")+"。");
-    if(f.lastSurface&&f.lastDistance&&f.lastSurface!==f.surface)lines.push("前走は"+f.lastSurface+f.lastDistance+"mで、今回は"+f.surface+"に替わります。");
-    else if(f.lastDistance&&f.distance&&f.lastDistance!==f.distance)lines.push("前走の"+f.lastDistance+"mから今回は"+f.distance+"mに"+(f.distance>f.lastDistance?"延長":"短縮")+"。");
-  }else lines.push("予想時に保存されていた近走成績がなく、戦績面の判断材料は限られています。");
-  const conditions=[stats("同じ走路（"+f.surface+"）",f.sameSurface),stats("同じ距離帯"+(f.distanceBand?"（"+f.distanceBand+"）":""),f.sameDistance),stats(f.venue+"競馬場",f.sameVenue),stats(f.jockey?f.jockey+"騎手とのコンビ":"同じ騎手とのコンビ",f.pair)].filter((x):x is string=>Boolean(x));
-  if(conditions.length)lines.push(conditions.join("、")+"。");
-  else if(f.recentStarts>0)lines.push("今回の条件・騎手との過去実績は保存データから確認できません。");
-  if(f.jockeyTotal){const j=stats(f.jockey+"騎手の全体実績",f.jockeyTotal);if(j)lines.push(j+"。");}
+  // Old snapshots contain form but not the actual model comparison. Do not invent reasons.
+  const lines=["当時のモデルの判断要因は未保存です。以下は予想時の参考成績です。"];
+  if(f.recentFive?.starts)lines.push("直近"+f.recentFive.starts+"走で"+f.recentFive.wins+"勝、3着以内"+f.recentFive.top3+"回。");
+  if(f.recentStarts>0)lines.push("直近"+f.recentStarts+"走では"+f.recentTop3+"回3着以内。");
+  if(f.lastDistance&&f.distance!==f.lastDistance)lines.push("前走"+f.lastDistance+"mから今回は"+f.distance+"mに"+(f.distance>f.lastDistance?"延長":"短縮")+"。");
+  for(const s of [stats("同じ距離帯",f.sameDistance),stats(f.venue+"競馬場",f.sameVenue),stats(f.jockey+"騎手とのコンビ",f.pair)])if(s)lines.push(s+"。");
+  if(f.fieldComparison?.experienced)lines.push("他の出走馬の平均3着内率は"+(100*f.fieldComparison.avgTop3Rate).toFixed(1)+"%。");
   if(f.trackCondition)lines.push("今回の馬場状態は"+f.trackCondition+"。脚質別の統計はモデル入力にありません。");
-  if(Number.isInteger(f.modelRank)&&Number.isInteger(f.fieldSize)&&f.modelRank>0&&f.modelRank<=f.fieldSize)lines.push("参考：モデル内の評価順位は"+f.fieldSize+"頭中"+f.modelRank+"番手。");
   return lines.join("");
 }
 export function renderPlainTicketReason(ticket:Ticket,runners:readonly NameRow[],facts?:TicketReasonFacts|null,fixed=true):string {
@@ -76,7 +88,7 @@ export function renderPlainTicketReason(ticket:Ticket,runners:readonly NameRow[]
   const allSaved=horses.length>0&&horses.every(n=>saved.has(n));
   const parts=horses.map((n,i)=>{
     const f=saved.get(n);
-    const label=names[i]+"（"+role(bt,i)+"）";
+    const label=(bt==="馬単"||bt==="3連単"||bt==="単勝")?names[i]+"を"+role(bt,i)+"とした理由":names[i]+"を選んだ理由";
     if(f)return '<div style="margin:10px 0;line-height:1.75"><b>'+esc(label)+'</b><p style="font-size:13px;margin:3px 0">'+esc(horseParagraph(f))+'</p></div>';
     const jockey=byNo.get(n)?.jockey;
     return '<div style="margin:10px 0;line-height:1.65"><b>'+esc(label)+'</b>'+(jockey?'<span>　'+esc(jockey)+'騎手</span>':'')+'<p style="font-size:13px;margin:3px 0">当時の馬ごとの評価材料は未保存です。</p></div>';
@@ -91,12 +103,16 @@ export function renderPlainTicketReason(ticket:Ticket,runners:readonly NameRow[]
   const selection=facts?.selectionComparisons?.find(x=>x.betType===bt&&x.combination===combo);
   const comparisonText=(other:ComparisonTicket|undefined,label:string)=>{
     if(!other||!Number.isFinite(p)||!Number.isFinite(o))return '';
-    const pHigher=p>other.probability?'高く':p<other.probability?'低く':'同じで';
+    const pHigher=p>other.probability?"高い":p<other.probability?"低い":"同じ";
     const oHigher=o>other.odds?'高い':o<other.odds?'低い':'同じ';
-    return label+'（'+other.betType+' '+other.combination+'、モデルの的中見積もり'+(100*other.probability).toFixed(1)+'%、'+other.odds.toFixed(1)+'倍）に比べ、この組合せは的中見積もりが'+pHigher+'、オッズは'+oHigher+'。現行の選定規則は配当の高さだけでなく的中見積もりをより重視しており、この候補が上位になりました。';
+    const lead=label+"（"+other.betType+" "+other.combination+"）の的中見積もりは"+(100*other.probability).toFixed(1)+"%、オッズは"+other.odds.toFixed(1)+"倍。今回の組合せは"+(100*p).toFixed(1)+"%、"+o.toFixed(1)+"倍で、";
+    const reason=p>other.probability&&o>=other.odds?"的中見積もりが高く、オッズも劣らない。":p>=other.probability&&o>other.odds?"的中見積もりが同等以上で、オッズも高い。":p>other.probability&&o<other.odds?"配当は低いものの、的中見積もりの差が選定で有利に働いた。":p<other.probability&&o>other.odds?"的中見積もりは低いものの、オッズの差が選定で有利に働いた。":p===other.probability&&o===other.odds?"両方とも同じで、既定の同点処理で選ばれた。":"的中見積もりは"+pHigher+"、オッズは"+oHigher+"。保存された選考結果では今回の組合せが上位だった。";
+    return lead+reason;
   };
+  const risks=horses.flatMap(n=>{const f=saved.get(n);if(!f?.modelExplanation)return [];return distinctFactors(f.modelExplanation.factors,false,2).map(x=>n+"番 "+f.horseName+"： "+factorEvidence(f,x));});
+  const hasExplanations=horses.every(n=>Boolean(saved.get(n)?.modelExplanation));
   const selectionText=selection?[comparisonText(selection.sameType,'同じ券種の次点候補'),comparisonText(selection.otherType,'採用されなかった券種の最上位候補')].filter(Boolean).join(''):'';
-  return head+'<p style="font-size:13px;line-height:1.75"><b>選ばれた理由：</b>'+esc(allSaved?"各馬のモデル内の判断分岐と、予想時の実績を示します。買い目自体は馬の評価と確定時の公式オッズから選定されています。":"当時の馬ごとの詳細な判断材料は残っていません。")+'</p>'+parts+(selectionText?'<p style="font-size:13px;line-height:1.75"><b>他の買い目と比較した理由：</b>'+esc(selectionText)+'</p>':'')+
+  return head+'<p style="font-size:13px;line-height:1.75"><b>選ばれた理由：</b>'+esc(allSaved?"馬ごとの評価理由と、他の候補との比較を示します。":"当時の馬ごとの詳細な判断材料は残っていません。")+'</p>'+parts+(selectionText?'<p style="font-size:13px;line-height:1.75"><b>この組合せを選んだ理由：</b>'+esc(selectionText)+'</p>':'')+(risks.length?'<div style="font-size:13px;line-height:1.75"><b>不安材料</b>'+risks.map(x=>'<p>'+esc(x)+'</p>').join('')+'</div>':hasExplanations?'<p><b>不安材料：</b>比較馬に対する主なマイナス評価は確認されませんでした。</p>':'')+
     '<p style="font-size:13px;line-height:1.75"><b>配当と的中の見込み：</b>'+esc(balance)+'</p><details style="margin-top:8px"><summary>確定時の数値を確認</summary><p>この組合せが当たる推定確率：'+esc(probability)+'　JRA公式オッズ：'+esc(odds)+'</p></details>'+
-    '<p style="font-size:11px;opacity:.8">戦績は保存データ内の記録です。モデルの判断分岐の比較は特定の比較馬に依存します。予測値は実際の的中率や利益を保証しません。</p></article>';
+    '<p style="font-size:11px;opacity:.8">戦績は予想時の記録です。比較結果は比較馬に依存し、各項目単独の因果効果ではありません。予測値は実際の的中率や利益を保証しません。</p><details><summary>比較の方法</summary><p>同じレースの比較馬に対するモデルの各決定木の出力差を、最初に判断が分かれた項目に割り当てています。上がり3ハロンの欠測には既定値を含みます。</p></details></article>';
 }
