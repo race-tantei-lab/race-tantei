@@ -36,6 +36,7 @@ def main() -> None:
     entry = read(ROOT / "src" / "public-site-entry-v30.ts")
     current = read(CURRENT_DAY)
     current_detail = read(ROOT / "src" / "v1" / "current-day-race-detail-fast.ts")
+    plain_reason = read(ROOT / "src" / "v1" / "plain-ticket-reasons.ts")
     recency = read(RECENCY)
     deadline = read(DEADLINE)
     migration = read(MIGRATION)
@@ -111,17 +112,17 @@ def main() -> None:
         'data-race-tab="bets"',
         'data-race-tab="reason"',
         'data-race-tab="horses"',
-        'data-ticket-reason=',
-        'この組合せが当たる推定確率',
-        'JRA公式オッズ',
-        '推定確率 × 公式オッズ',
-        '買い目の評価点',
-        '選ばれた理由：',
+        'renderPlainTicketReason(t,runners,parsed.ticketReasonFacts)',
         'function activate(name)',
         'UI_VERSION = "ten-year-completed-public-v37-instant-home-20260921"',
     ]
     for marker in detail_markers:
         require(marker in current_detail, f"CURRENT_DAY_DETAIL_FEATURE_MISSING:{marker}")
+
+    for marker in ('data-ticket-reason=', '選ばれた理由：', '直近', '同じ距離帯', '配当と的中の見込み：', 'この組合せが当たる推定確率', 'JRA公式オッズ', '確定時の数値を確認', '未保存'):
+        require(marker in plain_reason, f"PLAIN_TICKET_REASON_FEATURE_MISSING:{marker}")
+    for marker in ('買い目の評価点', '推定確率 × 公式オッズ'):
+        require(marker not in plain_reason, f"OPAQUE_TICKET_REASON_REINTRODUCED:{marker}")
 
     # Runtime schema introspection is intentionally gone. Verify the actual
     # persistent DB guard definitions in the migration source instead.
