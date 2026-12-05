@@ -14,6 +14,7 @@ import {
   normalizeCompletedWeights,
   type CompletedCourseBet,
   type CompletedTicket,
+  type TicketSelectionComparison,
 } from "./completed-ticket-runtime";
 import { JRA_OFFICIAL_ODDS_PARSER_VERSION, fetchFastJraOfficialOddsForRace, type OfficialOddsRow } from "./jra-official-odds-fetch";
 import { ensureCompletedFinalImmutability } from "./completed-final-invariants";
@@ -488,13 +489,15 @@ async function generatePreview(db: D1Database, model: CompletedModelRuntime, rac
   const weights = normalizeCompletedWeights(raw);
   const fetched = await fetchFastJraOfficialOddsForRace(refreshed.race.entryUrl, { raceDate: refreshed.race.raceDate, venue: refreshed.race.venue, raceNo: refreshed.race.raceNo });
   const oddsFetchedAt = iso();
+  const selectionComparisons:TicketSelectionComparison[]=[];
   const tickets = chooseCompletedTwoTickets(
     refreshed.runners.map((runner) => Number(runner.horseNo)),
     weights,
-    fetched.rows,
+    fetched.rows,undefined,selectionComparisons,
   );
   const courseBets = completedCourseBets(tickets);
   const ticketReasonFacts = buildTicketReasonFacts(state, refreshed.race, refreshed.runners, weights, tickets.flatMap(t=>t.horses));
+  ticketReasonFacts.selectionComparisons=selectionComparisons.map(c=>({betType:c.selected.betType,combination:c.selected.combination,sameType:c.sameTypeAlternative?{betType:c.sameTypeAlternative.betType,combination:c.sameTypeAlternative.combination,probability:c.sameTypeAlternative.predictedProbability,odds:c.sameTypeAlternative.officialOdds}:undefined,otherType:c.unselectedTypeAlternative?{betType:c.unselectedTypeAlternative.betType,combination:c.unselectedTypeAlternative.combination,probability:c.unselectedTypeAlternative.predictedProbability,odds:c.unselectedTypeAlternative.officialOdds}:undefined}));
   // Explain already-computed predictions only; never feed explanation results into selection.
   // Reuse already visited leaf values; only walk the common prefix of each tree.
   // No extra full predictions, DB reads, or external requests even in the final window.
