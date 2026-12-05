@@ -499,6 +499,7 @@ async function generatePreview(db: D1Database, model: CompletedModelRuntime, rac
   const ticketReasonFacts = buildTicketReasonFacts(state, refreshed.race, refreshed.runners, weights, tickets.flatMap(t=>t.horses));
   ticketReasonFacts.selectionComparisons=selectionComparisons.map(c=>({betType:c.selected.betType,combination:c.selected.combination,sameType:c.sameTypeAlternative?{betType:c.sameTypeAlternative.betType,combination:c.sameTypeAlternative.combination,probability:c.sameTypeAlternative.predictedProbability,odds:c.sameTypeAlternative.officialOdds}:undefined,otherType:c.unselectedTypeAlternative?{betType:c.unselectedTypeAlternative.betType,combination:c.unselectedTypeAlternative.combination,probability:c.unselectedTypeAlternative.predictedProbability,odds:c.unselectedTypeAlternative.officialOdds}:undefined}));
   // Explain already-computed predictions only; never feed explanation results into selection.
+  // The public renderer consumes these frozen, horse-specific facts; deploy both deadline workers when this contract changes.
   // Reuse already visited leaf values; only walk the common prefix of each tree.
   // No extra full predictions, DB reads, or external requests even in the final window.
   if (model.explainAgainst && traced) {
