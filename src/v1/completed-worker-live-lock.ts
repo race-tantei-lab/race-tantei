@@ -4,7 +4,7 @@ import {
   resolveOfficialBodyWeights,
   type OfficialBodyWeightSnapshot,
 } from "./bodyweight-refresh";
-import { COMPLETED_MODEL_SHA256, COMPLETED_MODEL_VERSION, completedFeatureVector, buildTicketReasonFacts, loadCompletedFeatureStateForRace } from "./completed-feature-runtime";
+import { COMPLETED_MODEL_SHA256, COMPLETED_MODEL_VERSION, COMPLETED_FEATURE_NAMES, completedFeatureVector, buildTicketReasonFacts, loadCompletedFeatureStateForRace } from "./completed-feature-runtime";
 import { loadCompletedModelRuntime, type CompletedModelRuntime } from "./completed-model-runtime";
 import type { CompletedRecencyAudit, CompletedRunnerRecencyDetail } from "./completed-recency-learning";
 import {
@@ -402,6 +402,46 @@ async function savePreview(db: D1Database, snapshot: PreviewSnapshot): Promise<v
   }
 }
 
+
+const EXPLANATION_LABELS:Record<string,string>={
+ horseNoRaw:"馬番",horseNo:"馬番",frameNo:"枠番",drawPct:"馬番の内外",sex:"性別",age:"馬齢",horseWeight:"馬体重",weightChange:"馬体重増減",assignedWeight:"斤量",
+ horseStarts:"通算出走数",horseWinRate:"通算勝率",horseTop3Rate:"通算3着内率",daysSinceLast:"前走からの日数",debutFlag:"初出走か",
+ lastFinishPct:"前走の着順",avg3FinishPct:"直近3走の着順",avg5FinishPct:"直近5走の着順",lastTop3:"前走3着以内か",top3Last3:"直近3走の3着以内回数",
+ lastFinal3fPct:"前走の上がり3ハロン",avg3Final3fPct:"直近3走の上がり3ハロン",avg5Final3fPct:"直近5走の上がり3ハロン",lastSpeedMps:"前走の平均速度",avg3SpeedMps:"直近3走の平均速度",avg5SpeedMps:"直近5走の平均速度",
+ sameSurfaceStarts:"同じ走路の出走数",sameSurfaceWinRate:"同じ走路の勝率",sameSurfaceTop3Rate:"同じ走路の3着内率",sameDistStarts:"同距離帯の出走数",sameDistWinRate:"同距離帯の勝率",sameDistTop3Rate:"同距離帯の3着内率",sameVenueStarts:"同競馬場の出走数",sameVenueWinRate:"同競馬場の勝率",sameVenueTop3Rate:"同競馬場の3着内率",distanceChange:"前走からの距離差",surfaceSwitch:"走路変更の有無",
+ jockeyStarts:"騎手の騎乗数",jockeyWinRate:"騎手の勝率",jockeyTop3Rate:"騎手の3着内率",trainerStarts:"調教師の出走数",trainerWinRate:"調教師の勝率",trainerTop3Rate:"調教師の3着内率",pairStarts:"馬と騎手のコンビ出走数",pairWinRate:"馬と騎手のコンビ勝率",pairTop3Rate:"馬と騎手のコンビ3着内率"
+};
+function explanationValue(name:string,v:number):string {
+ if(/Rate$/.test(name))return (100*v).toFixed(1)+"%（モデルの少数実績補正込み）";
+ if(/FinishPct$|Final3fPct$/.test(name))return (100*v).toFixed(1)+"%（相対順位、上位ほど100%に近い。欠測時の既定値を含む）";
+ if(/SpeedMps$/.test(name))return (v*3.6).toFixed(1)+"km/h";
+ if(name==="drawPct")return (100*v).toFixed(0)+"%（内側ほど小さい）";
+ if(name==="sex")return ["牡","牝","せん"][v]??"不明";
+ if(["debutFlag","lastTop3","surfaceSwitch"].includes(name))return v===1?"該当":"非該当";
+ if(name==="daysSinceLast")return v===999?"記録なし・上限":" "+v+"日";
+ if(name==="distanceChange")return v+"m";
+ if(["horseWeight","weightChange","assignedWeight"].includes(name))return v+"kg";
+ if(name==="age")return v+"歳";
+ if(name==="horseNo"||name==="horseNoRaw"||name==="frameNo")return v+"番";
+ if(name==="top3Last3")return v+"回";
+ return v+"戦";
+}
+export function attachModelExplanations(facts:TicketReasonFacts,model:CompletedModelRuntime,vectors:readonly number[][],raw:readonly number[],runners:readonly RunnerRecord[]):void {
+ if(!model.explainAgainst||runners.length<2)return;
+ const ordered=raw.map((_,i)=>i).sort((a,b)=>raw[b]-raw[a]||a-b);
+ for(const f of facts.horses){
+  const i=runners.findIndex(r=>Number(r.horseNo)===f.horseNo);
+  if(i<0)continue;
+  const others=ordered.filter(j=>j!==i), j=others[Math.floor((others.length-1)/2)];
+  const result=model.explainAgainst(vectors[i],vectors[j]);
+  const factors=result.contributions.flatMap((effect,k)=>{
+    const name=COMPLETED_FEATURE_NAMES[k],label=EXPLANATION_LABELS[name];
+    return label&&Math.abs(effect)>1e-10?[{label,actual:explanationValue(name,vectors[i][k]),reference:explanationValue(name,vectors[j][k]),effect}]:[];
+  }).sort((a,b)=>Math.abs(b.effect)-Math.abs(a.effect));
+  f.modelExplanation={referenceName:String(runners[j].horseName),referenceNo:Number(runners[j].horseNo),referenceRank:1+raw.filter(v=>v>raw[j]).length,actualProbability:raw[i],referenceProbability:raw[j],factors};
+ }
+}
+
 async function generatePreview(db: D1Database, model: CompletedModelRuntime, raceId: string, now: Date): Promise<PreviewSnapshot> {
   const initial = await loadRace(db, raceId);
   const race = initial.race;
@@ -453,6 +493,12 @@ async function generatePreview(db: D1Database, model: CompletedModelRuntime, rac
   );
   const courseBets = completedCourseBets(tickets);
   const ticketReasonFacts = buildTicketReasonFacts(state, refreshed.race, refreshed.runners, weights, tickets.flatMap(t=>t.horses));
+  // Explain already-computed predictions only; never feed explanation results into selection.
+  // Preserve the critical lock window and existing Free Worker budget protections.
+  if (model.explainAgainst && startMs - Date.now() > FINAL_LOCK_ARM_MS) {
+    try { attachModelExplanations(ticketReasonFacts, model, vectors, raw, refreshed.runners); }
+    catch { /* explanation is optional; the canonical prediction is unchanged */ }
+  }
   // Both optional research policies are CPU-heavy and counterfactual.
   // NEVER run either when we are inside the T-30 live ticket protection window.
   // This is evaluated AFTER JRA odds fetch, at the actual current time, so a
