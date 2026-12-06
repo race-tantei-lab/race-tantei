@@ -83,7 +83,15 @@ def load_earlier_d1(universe,pays,conflicts):
 def make_universe():
     cal=prior.calendar()
     # Read late database once; selection list is ignored completely.
-    ignored,late_cash,actual,late_meta,entries=prior.fetch_period()
+    late_file=ROOT/'recovery-base/late.json.gz'
+    if late_file.exists():
+        with gzip.open(late_file,'rt',encoding='utf8') as fp:ld=json.load(fp)
+        late_cash={(r,b,c):v for r,b,c,v in ld['cash']};late_meta=ld['meta'];entries=ld['entries']
+    else:
+        ignored,late_cash,actual,late_meta,entries=prior.fetch_period()
+        if os.getenv('SAVE_LATE_DATA')=='1':
+            late_file.parent.mkdir(parents=True,exist_ok=True)
+            with gzip.open(late_file,'wt',encoding='utf8') as fp:json.dump({'cash':[[r,b,c,v] for (r,b,c),v in late_cash.items()],'meta':late_meta,'entries':entries},fp,ensure_ascii=False,separators=(',',':'))
     universe=set(cal)|{rid for rid,r in late_meta.items() if str(r.get('raceDate',''))>'2026-08-09'}
     days=collections.defaultdict(list);seen=set();races={rid:{k:v for k,v in r.items() if k!='originalTickets'} for rid,r in cal.items()}
     races.update(late_meta)
@@ -110,9 +118,42 @@ def make_universe():
             if int(ret)>1000 and int(ret)%10==0:
                 merge_cash(pays,rid,bt,c,int(ret)//10,conflicts);archived+=1
     for (rid,bt,c),v in late_cash.items():merge_cash(pays,rid,bt,c,v,conflicts)
-    prior_count=load_cash_cache(universe,pays,conflicts,meta,urls)
-    d1rows,scan=load_earlier_d1(universe,pays,conflicts)
-    print('CASH_SOURCE_COUNTS',archived,prior_count,d1rows,len(pays),len(conflicts),flush=True)
+    previous=ROOT/'previous-discovery'
+    if (previous/'cash-sources.json.gz').exists():
+        for k in json.loads((previous/'cash-conflicts.json').read_text() or '[]'):
+            key=tuple(k);conflicts.add(key);pays.pop(key,None)
+        with gzip.open(previous/'cash-sources.json.gz','rt',encoding='utf8') as fp:
+            for r,b,c,v in json.load(fp):
+                if r in universe:merge_cash(pays,r,b,c,v,conflicts)
+        urls.update(json.loads((previous/'official-urls.json').read_text()))
+        print('REUSED_EXACT_DISCOVERY_CASH',len(pays),len(conflicts),flush=True)
+    else:
+        prior_count=load_cash_cache(universe,pays,conflicts,meta,urls)
+        d1rows,scan=load_earlier_d1(universe,pays,conflicts)
+        print('CASH_SOURCE_COUNTS',archived,prior_count,d1rows,len(pays),len(conflicts),flush=True)
+    by_bundle={b['race']['raceId']:b for day in days.values() for b in day}
+    recovered=0
+    for path in sorted((ROOT/'recovered-cash').rglob('official-*.jsonl')):
+        with path.open(encoding='utf8') as fp:
+            for line in fp:
+                if not line.strip():continue
+                rec=json.loads(line);rid=rec['raceId']
+                if rid not in universe or not rec.get('verified'):continue
+                # Independently verified official page supersedes conflicting stored rows.
+                old_keys=[k for k in list(conflicts) if k[0]==rid]
+                for k in old_keys:conflicts.discard(k)
+                for p in rec['payouts']:
+                    key=(rid,p['betType'],p['combination']);pays[key]=int(p['payoutYen'])
+                race=rec['race'];meta[rid]={k:v for k,v in race.items() if k in ('conditions','raceName','weather','trackCondition','direction','refundHorseNos') and v is not None}
+                meta[rid]['refundHorseNos']=rec.get('refundHorseNos',[])
+                b=by_bundle.get(rid)
+                if b is not None:
+                    b['race'].update(meta[rid])
+                    if rec.get('repairRunnerData'):
+                        b['results']=rec['results']
+                        if rec.get('runners'):b['runners']=rec['runners']
+                recovered+=1
+    print('OFFICIAL_RECOVERY_RECORDS_MERGED',recovered,'cash',len(pays),flush=True)
     return universe,days,races,pays,conflicts,meta,urls,inventory
 def build(universe,days,meta):
     state=prior.blank_state();hist=collections.defaultdict(lambda:collections.deque(maxlen=5));rating=collections.defaultdict(lambda:1500.)
@@ -147,38 +188,50 @@ def build(universe,days,meta):
     print('ALL_RACE_FEATURES',n,'runner_count',int(mask.sum()),'missing',len(missing),'features',len(features),flush=True)
     (OUT/'feature-coverage.json').write_text(json.dumps({'feature_races':n,'runner_count':int(mask.sum()),'missing':gaps,'feature_names':features},ensure_ascii=False,indent=2))
     return X,mask,horse,finish,np.array(ids),np.array(classes),np.array(surface),np.array(dist),np.array(venue),np.array(rn),refunds
+def expected_market_combinations(pos):
+    if len(pos)<3:return None
+    first=sorted(pos.values())[:3]
+    if first[0]!=1:return None
+    triples=[p for p in itertools.permutations([h for h,r in pos.items() if r<=first[-1]],3) if [pos[h] for h in p]==first]
+    if not triples:return None
+    def c(hs,ordered=False):return '-'.join(map(str,hs if ordered else sorted(hs)))
+    out={bt:set() for bt in BET_ORDER}
+    for a,b,d in triples:
+        out['単勝'].add(str(a));out['馬連'].add(c([a,b]));out['馬単'].add(c([a,b],True))
+        out['3連複'].add(c([a,b,d]));out['3連単'].add(c([a,b,d],True))
+        out['ワイド'].update(c(p) for p in itertools.combinations([a,b,d],2))
+    return out
 def cash_arrays(ids,horse,finish,pays,conflicts,refunds):
     index={r:i for i,r in enumerate(ids)}
     # Official settlement combinations indexed by numeric horse ids (base 19).
     # All unverified cash remains zero in the LOWER BOUND, not in an exact ROI.
-    arr=np.zeros((len(BET_ORDER),len(ids),6),np.int32)
+    capacity=max(6,max(collections.Counter((rid,bt) for rid,bt,c in pays).values(),default=6))
+    arr=np.zeros((len(BET_ORDER),len(ids),capacity),np.int32)
     values=np.zeros_like(arr);counts=np.zeros((len(BET_ORDER),len(ids)),np.int8)
     for (rid,bt,c),yen in pays.items():
         if rid not in index or bt not in BIDX:continue
         j=BIDX[bt];i=index[rid];k=int(counts[j,i])
-        if k>=6:continue
+        if k>=capacity:raise RuntimeError('PAYOUT_ARRAY_CAPACITY')
         h=[int(v) for v in c.split('-')]
         code=0
         for num in h:code=19*code+num
         arr[j,i,k]=code;values[j,i,k]=yen;counts[j,i]+=1
-    # True only when the entire market's positive settlement set agrees with recorded finishing order.
-    # No ties or refunds are assumed complete unless explicitly verified.
+    # Exact settlement only where all winning combinations are covered.
     complete=np.zeros((len(BET_ORDER),len(ids)),bool)
+    conflicting_races={k[0] for k in conflicts}
     for i,rid in enumerate(ids):
-        if refunds[i]:continue
-        h=horse[i];f=finish[i]
-        if (f==1).sum()!=1 or (f==2).sum()!=1 or (f==3).sum()!=1:continue
-        a,b,c=[int(h[np.flatnonzero(f==k)[0]]) for k in (1,2,3)]
-        def code(hs):
-            v=0
-            for x in hs:v=19*v+x
-            return v
-        expected={'単勝':{a},'馬連':{code(sorted([a,b]))},'馬単':{code([a,b])},
-                  'ワイド':{code(sorted([x,y])) for x,y in itertools.combinations([a,b,c],2)},
-                  '3連複':{code(sorted([a,b,c]))},'3連単':{code([a,b,c])}}
+        if rid in conflicting_races:continue
+        pos={int(h):int(f) for h,f in zip(horse[i],finish[i]) if h>0 and f>0}
+        expected=expected_market_combinations(pos)
+        if expected is None:continue
         for bt,j in BIDX.items():
             have=set(int(x) for x in arr[j,i] if x)
-            complete[j,i]=have==expected[bt]
+            want=set()
+            for c in expected[bt]:
+                v=0
+                for h in c.split('-'):v=19*v+int(h)
+                want.add(v)
+            complete[j,i]=have==want
     return arr,values,complete
 def rank_scores(X,mask):
     # Within-race normalization avoids units dominating. Constant race-level
@@ -364,7 +417,7 @@ def search(X,mask,horse,finish,ids,classes,surface,dist,venue,rn,refunds,pays,co
         cid='candidate-'+str(len(shortlist));rec['id']=cid;rec['purchase_records']=len(bets)
         shortlist.append(rec);chosen[key]=cid
         with gzip.open(OUT/(cid+'-purchases.json.gz'),'wt',encoding='utf8') as f:json.dump(bets,f,ensure_ascii=False,separators=(',',':'))
-    report={'feature_races':n,'eligible_race_dates':[str(dates.min()),str(dates.max())],
+    report={'feature_races':n,'eligible_race_dates':[str(min(dates)),str(max(dates))],
             'development_races':int(dev.sum()),'holdout_races':int(hold.sum()),
             'feature_weight_vectors':len(weights_),'candidate_rules_evaluated':search_count,'features':features,
             'selected_by_existing_model':False,'retrospective_only':False,
