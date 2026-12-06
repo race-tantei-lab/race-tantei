@@ -1,0 +1,68 @@
+name: Replay four reported candidates for annual and monthly ROI
+on:
+  push:
+    branches: [research/class-strength-roi-20261206]
+    paths:
+      - '.github/workflows/research-four-model-period-replay.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  exact-cash-discovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      OMP_NUM_THREADS: "4"
+      OPENBLAS_NUM_THREADS: "4"
+      APPROVED_EXCLUSION_79: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: all-race-daily-reports-audit-and-results
+          run-id: 47648685510
+          github-token: ${{ github.token }}
+          path: resumed
+      - uses: actions/download-artifact@v4
+        with:
+          name: all-race-cash-recovery-manifest
+          run-id: 47632032367
+          github-token: ${{ github.token }}
+          path: recovery-base
+      - uses: actions/download-artifact@v4
+        with:
+          name: constrained-exact-cash-model-search-35603-races
+          run-id: 47653041481
+          github-token: ${{ github.token }}
+          path: original-search
+      - name: Restore verified cash and exact approved missing race IDs
+        run: |
+          cp -a resumed/recovered-cash .
+          cp -a resumed/recovery-base/targets-*.json recovery-base/
+          cp resumed/recovery-base/recovery-manifest.json recovery-base/
+          mkdir -p previous-discovery
+          cp resumed/all-race-72-research/{cash-sources.json.gz,cash-conflicts.json,official-urls.json} previous-discovery/
+      - name: Install existing research environment
+        run: |
+          pip install lightgbm==4.6.0 numpy pandas beautifulsoup4 scikit-learn requests
+          python -m py_compile scripts/research-all-races-72-discovery.py scripts/research-constrained-exact-cash.py scripts/replay-four-model-periods.py
+      - name: Reproduce four previously reported models without optimization
+        run: |
+          python -u scripts/replay-four-model-periods.py
+          python - <<'PY'
+          import json, pathlib
+          p=pathlib.Path('all-race-72-research')
+          a=json.loads((p/'data-completeness-gate.json').read_text())
+          assert a['model_search_authorized'] and a['eligible_search_races']==35603
+          r=json.loads((p/'period-roi.json').read_text())
+          assert len(r['models'])==4 and len(r['annual'])==44 and len(r['monthly'])==500
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: four-model-annual-monthly-roi
+          path: all-race-72-research/
+          retention-days: 30
