@@ -72,6 +72,8 @@ jobs:
         run: |
           pip install lightgbm==4.6.0 numpy pandas beautifulsoup4 scikit-learn requests
           npm ci --no-audit --no-fund
+          npm install --no-save --package-lock=false --no-audit --no-fund tsx@4.23.15
+          npx --no-install tsx --version
           python -m py_compile scripts/research-all-races-72-discovery.py scripts/prepare-all-races-cash-recovery.py scripts/continue-all-races-automatically.py
       - name: Resolve only remaining gaps; verify full data; search only if ready
         run: python -u scripts/continue-all-races-automatically.py
