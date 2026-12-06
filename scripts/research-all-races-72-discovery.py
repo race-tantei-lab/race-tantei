@@ -469,25 +469,47 @@ def main():
     with gzip.open(OUT/'cash-sources.json.gz','wt',encoding='utf8') as f:json.dump([[r,b,c,v] for (r,b,c),v in pays.items()],f,ensure_ascii=False,separators=(',',':'))
     (OUT/'official-urls.json').write_text(json.dumps(urls,ensure_ascii=False))
     (OUT/'cash-conflicts.json').write_text(json.dumps(sorted(conflicts),ensure_ascii=False))
-    # Hard data-completeness prerequisite. Do not rank, fit, select, or optimize
-    # a candidate on a cash floor or on a reduced universe.
+    # Explicit user-approved exception: the exact 79 unsettled races in the
+    # last verified official report, and no other races. Build history on the
+    # full chronology first; exclude these races from betting/ROI only.
     X,mask,horse,finish,ids,classes,surface,dist,venue,rn,refunds=built
     _,_,complete=cash_arrays(ids,horse,finish,pays,conflicts,refunds)
     missing_races=sorted(universe-set(ids))
     missing_markets={bt:[str(ids[i]) for i in np.flatnonzero(~complete[j])] for j,bt in enumerate(BET_ORDER)}
-    ready=not missing_races and not conflicts and all(not v for v in missing_markets.values())
+    missing_cash=set().union(*(set(v) for v in missing_markets.values()))
+    approved=set()
+    if os.getenv('APPROVED_EXCLUSION_79')=='1':
+        manifest=json.loads((ROOT/'recovery-base/recovery-manifest.json').read_text())
+        assert manifest['universe']==35682 and manifest['targets']==79 and manifest['complete_cash_before']==35603
+        for year in range(2016,2027):
+            approved.update(t['raceId'] for t in json.loads((ROOT/f'recovery-base/targets-{year}.json').read_text()))
+        assert len(approved)==79 and approved<=universe
+        ready=(len(universe)==35682 and len(ids)==35682 and not missing_races and not conflicts and missing_cash==approved)
+    else:
+        ready=not missing_races and not conflicts and not missing_cash
     audit={'all_race_inventory':len(universe),'feature_races':len(ids),'missing_races':missing_races,
            'missing_or_unverified_market_races':missing_markets,'conflicts':[list(k) for k in sorted(conflicts)],
+           'full_official_data_complete':not missing_races and not conflicts and not missing_cash,
+           'user_approved_exclusions':sorted(approved),'eligible_search_races':len(ids)-len(approved) if ready else 0,
            'model_search_authorized':ready}
     (OUT/'data-completeness-gate.json').write_text(json.dumps(audit,ensure_ascii=False,indent=2))
     print('DATA_COMPLETENESS_GATE',json.dumps({'ready':ready,'universe':len(universe),'feature_races':len(ids),
           'missing_races':len(missing_races),'market_gaps':{k:len(v) for k,v in missing_markets.items()},
+          'approved_exclusions':len(approved),'eligible_search_races':audit['eligible_search_races'],
           'conflicts':len(conflicts)},ensure_ascii=False),flush=True)
     if not ready:
-        print('MODEL_SEARCH_BLOCKED_PENDING_FULL_OFFICIAL_DATA',flush=True)
+        print('MODEL_SEARCH_BLOCKED_UNAPPROVED_GAPS',flush=True)
         return
+    if approved:
+        keep=np.array([r not in approved for r in ids],dtype=bool)
+        assert int(keep.sum())==35603 and bool(complete[:,keep].all())
+        built=tuple(x[keep] for x in built[:-1])+([r for r,k in zip(refunds,keep) if k],)
+        print('SEARCH_ELIGIBLE_RACES',int(keep.sum()),'EXCLUDED_APPROVED_ONLY',int((~keep).sum()),flush=True)
     report=search(*built,pays,conflicts)
     report['inventory']=inventory
+    report['data_completeness_audit']=audit
+    report['cash_is_lower_bound_not_exact_if_market_unknown']=False
+    report['excluded_race_count']=len(approved)
     # Report only observed, exact cash ROI >100% as qualifying candidates.
     # Holdout is reported separately; retrospective selection is not a guarantee.
     report['qualifying_candidates']=[r for r in report['shortlist'] if r['full']['roi_exact_pct'] is not None and r['full']['roi_exact_pct']>100]

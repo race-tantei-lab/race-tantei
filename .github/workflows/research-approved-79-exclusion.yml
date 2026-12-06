@@ -1,0 +1,65 @@
+name: Explore models on verified 35603 races with user-approved 79 exclusions
+on:
+  push:
+    branches: [research/class-strength-roi-20261206]
+    paths:
+      - '.github/workflows/research-approved-79-exclusion.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  exact-cash-discovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      OMP_NUM_THREADS: "4"
+      OPENBLAS_NUM_THREADS: "4"
+      APPROVED_EXCLUSION_79: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: all-race-daily-reports-audit-and-results
+          run-id: 47648685510
+          github-token: ${{ github.token }}
+          path: resumed
+      - uses: actions/download-artifact@v4
+        with:
+          name: all-race-cash-recovery-manifest
+          run-id: 47632032367
+          github-token: ${{ github.token }}
+          path: recovery-base
+      - name: Restore verified cash and exact approved missing race IDs
+        run: |
+          cp -a resumed/recovered-cash .
+          cp -a resumed/recovery-base/targets-*.json recovery-base/
+          cp resumed/recovery-base/recovery-manifest.json recovery-base/
+          mkdir -p previous-discovery
+          cp resumed/all-race-72-research/{cash-sources.json.gz,cash-conflicts.json,official-urls.json} previous-discovery/
+      - name: Install existing research environment
+        run: |
+          pip install lightgbm==4.6.0 numpy pandas beautifulsoup4 scikit-learn requests
+          python -m py_compile scripts/research-all-races-72-discovery.py
+      - name: Run existing 72-feature exploration with exact settlement only
+        run: |
+          python -u scripts/research-all-races-72-discovery.py
+          python - <<'PY'
+          import json, pathlib
+          p=pathlib.Path('all-race-72-research')
+          a=json.loads((p/'data-completeness-gate.json').read_text())
+          assert a['model_search_authorized'] and a['eligible_search_races']==35603 and len(a['user_approved_exclusions'])==79
+          r=json.loads((p/'all-race-search.json').read_text())
+          assert r['model_search_completed'] and r['feature_races']==35603
+          assert all(v==35603 for v in r['complete_market_races'].values())
+          assert all(c['full']['roi_exact_pct']>100 for c in r['qualifying_candidates'])
+          print('VERIFIED_MODEL_SEARCH_COMPLETED', r['qualifying_count'])
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exact-cash-model-search-35603-races
+          path: all-race-72-research/
+          retention-days: 30
