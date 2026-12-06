@@ -1,4 +1,4 @@
-name: Constrained exact cash exploration on 35603 verified races
+name: Constrained exact cash exploration with documented snow interruption
 on:
   push:
     branches: [research/class-strength-roi-20261206]
@@ -55,6 +55,8 @@ jobs:
           assert r['model_search_completed'] and r['feature_races']==35603
           assert all(v==35603 for v in r['complete_market_races'].values())
           assert r['minimum_races_per_venue_day']==3 and r['minimum_race_stake_yen']==2000
+          assert r['official_interrupted_meetings']=={'2020-03-29-nakayama':2}
+          assert all(c['interrupted_meeting_purchases']=={'2020-03-29-nakayama':2} for c in r['qualifying_candidates'])
           assert all(c['full']['roi_exact_pct']>100 and c['minimum_purchased_races_per_venue_day']>=3 and c['minimum_stake_per_race_yen']>=2000 and c['all_venue_days']==r['venue_days'] and c['full']['stake_yen']>=r['minimum_total_stake_yen'] for c in r['qualifying_candidates'])
           print('VERIFIED_CONSTRAINED_SEARCH_COMPLETED',r['all_qualifying_count'],r['qualifying_count'])
           PY

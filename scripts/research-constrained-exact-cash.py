@@ -20,17 +20,24 @@ def meeting_grid(ids):
         rows=sorted(groups[k],key=lambda i:int(str(ids[i])[-2:]))
         g[j,:len(rows)]=rows
     counts=(g>=0).sum(axis=1)
-    assert counts.min()>=3, 'Venue-day with fewer than three verified races: '+str([k for k,n in zip(keys,counts) if n<3])
+    # JRA officially cancelled races 3–12 on March 29, 2020; those races
+    # were held on March 31. No possible third purchase on March 29.
+    # This is the only physical impossibility, not a model-selected exception.
+    short={k:int(n) for k,n in zip(keys,counts) if n<3}
+    assert short=={'2020-03-29-nakayama':2}, short
+    assert '2020-03-31-nakayama' in keys
+    print('OFFICIAL_SHORT_MEETING',json.dumps(short),flush=True)
     return keys,g,counts
 def selection(grid,counts,n,score,threshold,cap):
     # Sequential policy: evaluate only the current race; force remaining purchases
     # when remaining scheduled eligible races equal the outstanding minimum.
+    required=np.minimum(counts,3)
     chosen=np.zeros(n,bool);taken=np.zeros(len(counts),np.int16)
     for j in range(grid.shape[1]):
         idx=grid[:,j];valid=idx>=0
-        yes=valid&(taken<cap)&((score[np.maximum(idx,0)]>=threshold)|((counts-j)<=np.maximum(3-taken,0)))
+        yes=valid&(taken<cap)&((score[np.maximum(idx,0)]>=threshold)|((counts-j)<=np.maximum(required-taken,0)))
         chosen[idx[yes]]=True;taken+=yes
-    assert np.all(taken>=3)
+    assert np.all(taken>=required)
     return chosen
 def policies(grid,counts,n,v,dev):
     result=[('all',np.ones(n,bool))]
@@ -111,14 +118,14 @@ def search(X,mask,horse,finish,ids,classes,surface,dist,venue,rn,refunds,pays,co
             pname,sel=policies(grid,counts,n,v,dev)[pi];tname,tickets=d.ticket_variants(h)[ti]
             rr=settlement(tickets,codes,vals)
             per=(sel[np.maximum(grid,0)]&(grid>=0)).sum(axis=1)
-            assert per.min()>=3 and len(per)==len(keys)
+            assert np.all(per>=np.minimum(counts,3)) and len(per)==len(keys)
             full=summary(sel,rr);development=summary(sel&dev,rr);holdout=summary(sel&hold,rr)
             assert full['stake_yen']==r['full_stake_yen'] and full['payout_yen']==r['full_payout_yen'] and full['roi_exact_pct']>100
             cid=f'candidate-{len(unique)}'
             rec={**r,'id':cid,'ranking_sources':[tag],'full':full,'development':development,'holdout_2024_2026':holdout,
                 'weights':{d.features[i]:float(w) for i,w in enumerate(ws[wi]) if w!=0},
-                'all_venue_days':len(keys),'minimum_purchased_races_per_venue_day':int(per.min()),'minimum_stake_per_race_yen':STAKE,
-                'minimum_stake_per_venue_day_yen':int(per.min())*STAKE,'max_stake_per_venue_day_yen':int(per.max())*STAKE}
+                'all_venue_days':len(keys),'minimum_purchased_races_per_venue_day':int(per[counts>=3].min()),'actual_minimum_including_interrupted_meeting':int(per.min()),'interrupted_meeting_purchases':{k:int(v) for k,v,n in zip(keys,per,counts) if n<3},'minimum_stake_per_race_yen':STAKE,
+                'minimum_stake_per_venue_day_yen':int(per[counts>=3].min())*STAKE,'max_stake_per_venue_day_yen':int(per.max())*STAKE}
             amounts=allocations(len(tickets));bets=[]
             for i in np.flatnonzero(sel):
                 items=[]
@@ -133,7 +140,7 @@ def search(X,mask,horse,finish,ids,classes,surface,dist,venue,rn,refunds,pays,co
     shortlist=list(unique.values())
     report={'feature_races':n,'eligible_race_dates':[str(min(dates)),str(max(dates))],
         'development_races':int(dev.sum()),'holdout_races':int(hold.sum()),'venue_days':len(keys),
-        'minimum_total_stake_yen':len(keys)*3*STAKE,'minimum_races_per_venue_day':3,'minimum_race_stake_yen':STAKE,
+        'minimum_total_stake_yen':int(np.minimum(counts,3).sum())*STAKE,'official_interrupted_meetings':{k:int(v) for k,v in zip(keys,counts) if v<3},'interruption_source':'https://jra-van.jp/news/20200329c.html','minimum_races_per_venue_day':3,'minimum_race_stake_yen':STAKE,
         'feature_weight_vectors':len(ws),'candidate_rules_evaluated':evaluated,'all_qualifying_count':qualified,
         'development_and_holdout_above_100_count':both,'shortlist':shortlist,'features':d.features,
         'complete_market_races':{bt:int(complete[j].sum()) for j,bt in enumerate(d.BET_ORDER)},
