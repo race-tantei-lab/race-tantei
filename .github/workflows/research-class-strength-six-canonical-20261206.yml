@@ -7,6 +7,7 @@ on:
       - 'scripts/research-class-strength-six-canonical-20261206.py'
 permissions:
   contents: read
+  actions: read
 jobs:
   replay:
     runs-on: ubuntu-latest
@@ -23,11 +24,29 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install original LightGBM 4.6 and read-only research dependencies
-        run: pip install lightgbm==4.6.0 numpy pandas beautifulsoup4
-      - name: Compile and run paired original-policy six-market replay
+        run: pip install lightgbm==4.6.0 numpy pandas beautifulsoup4 scikit-learn
+      - name: Preflight actual training library and fit
+        run: |
+          python -c "import lightgbm as l, numpy as np, sklearn; m=l.LGBMClassifier(n_estimators=2,min_child_samples=1,verbosity=-1); m.fit(np.arange(20).reshape(-1,1),np.arange(20)%2); assert m.booster_.num_trees()==2"
+      - uses: actions/download-artifact@v4
+        with:
+          name: class-strength-canonical-six-market-results
+          run-id: 47625874841
+          github-token: ${{ github.token }}
+          path: previous-six
+      - name: Calculate paired returns on already verified six-market quotes
+        env:
+          CACHE_ONLY: '1'
         run: |
           python -m py_compile scripts/research-class-strength-six-canonical-20261206.py
           python -u scripts/research-class-strength-six-canonical-20261206.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: class-strength-six-cached-paired-results
+          path: class-six-*
+          retention-days: 30
+      - name: Retry only remaining official quote gaps and reuse trained models
+        run: python -u scripts/research-class-strength-six-canonical-20261206.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

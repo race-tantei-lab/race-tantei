@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only chronological ablation. Final win-odds settlement proxy, not six-market/T15 ROI."""
+"""Read-only paired 56/72-feature LightGBM, six official final-odds markets, actual cash payouts."""
 import base64,gzip,json,collections,re,math
 from pathlib import Path
 import numpy as np
@@ -235,8 +235,30 @@ def odds_page(race,url,hist,choose):
         vals={canonical(bt,'-'.join(map(str,c)) if isinstance(c,tuple) else c):v for c,v in vals.items()}
         expected={choose.combo(bt,p,horses) for p in choose.positions(bt,len(horses))}
         present={c for c in expected if choose.odd(vals.get(c)) is not None and choose.odd(vals.get(c))>0}
-        if present!=expected:raise RuntimeError('INCOMPLETE_MARKET_'+bt+'_'+str(len(present))+'/'+str(len(expected)))
-        official[MARKETS[bt]]={c:vals[c] for c in expected}
+        missing=expected-present
+        # A published dash / zero means no offered price, not an invented number.
+        # Only accept missing combinations if the official table explicitly contains
+        # a recognized no-quote cell for each. The deployed policy skips such rows.
+        if missing:
+            no_quote=set()
+            if bt=='3連単':
+                for table in pages['158'].find_all('table',class_='tan3'):
+                    li=table.find_parent('li')
+                    m=re.search(r'1着\s*(\d+)\s*2着\s*(\d+)\s*3着',' '.join(li.stripped_strings) if li else '')
+                    if not m:continue
+                    a,b=map(int,m.groups())
+                    for tr in table.find_all('tr'):
+                        cells=[norm(' '.join(t.stripped_strings)) for t in tr.find_all(['th','td'])]
+                        if len(cells)>=2 and cells[0].isdigit():
+                            k=canonical(bt,f'{a}-{b}-{cells[0]}')
+                            if re.fullmatch(r'(?:[-－―—–−ー]{2,}|0(?:\.0+)?|発売なし|投票なし|未発売)',cells[1]):no_quote.add(k)
+            if not missing<=no_quote:raise RuntimeError('INCOMPLETE_MARKET_'+bt+'_'+str(len(present))+'/'+str(len(expected)))
+            print('OFFICIAL_EXPLICIT_NO_QUOTE',race['raceId'],bt,len(missing),flush=True)
+        official[MARKETS[bt]]={c:vals[c] for c in present}
+    payout,results=parse_official_result(soup)
+    return {'raceId':race['raceId'],'horses':horses,'officialOdds':official},payout,results
+
+def parse_official_result(soup):
     # Actual official cash supplement. Existing ledger overlap must agree.
     text=norm(' '.join(soup.stripped_strings))
     text=re.sub(r'\s*[－–—−-]\s*','-',text)
@@ -259,16 +281,46 @@ def odds_page(race,url,hist,choose):
             h=horse_number(cells[2])
             if h and re.fullmatch(r'\d{1,2}',cells[0]) and cells[3]:
                 results[int(h)]={'horseNo':int(h),'finishPosition':int(cells[0]),'timeText':cells[7],'final3f':num(cells[10],None),'horseName':cells[3]}
-    return {'raceId':race['raceId'],'horses':horses,'officialOdds':official},payout,results
+    return payout,results
 def recover(selected,pays,races,choose):
     hist=import_script('class_six_odds_parser','scripts/research-enrich-official-history-odds.py')
     subs=reconstruct_official_pc_result_urls([{'race':x} for x in races.values() if x.get('meetingNo') and x.get('meetingDay') and x.get('venue')])
-    tasks=sorted(selected);errors={};verified={};supplements=0
+    cached={}
+    cache=Path('previous-six/class-six-official-odds.jsonl.gz')
+    if cache.exists():
+        with gzip.open(cache,'rt',encoding='utf8') as stream:
+            for line in stream:
+                row=json.loads(line)
+                rid=row['raceId']
+                if rid not in selected:continue
+                horses=row['horses']; assert len(horses)>=3
+                for bt in MARKETS:
+                    expected={choose.combo(bt,p,horses) for p in choose.positions(bt,len(horses))}
+                    assert set(row['officialOdds'][MARKETS[bt]])==expected
+                cached[rid]=row
+        print('REUSED_PREVIOUS_VERIFIED_SIX_ODDS',len(cached),flush=True)
+        assert len(cached)==362
+    else:raise RuntimeError('EXPECTED_PREVIOUS_OFFICIAL_ODDS_ARTIFACT_MISSING')
+    tasks=sorted(cached if os.getenv('CACHE_ONLY')=='1' else selected);errors={};verified={};supplements=0
     def one(rid):
         race=races.get(rid)
         if not race:return rid,None,'NO_D1_RACE'
         urls=list(dict.fromkeys(x for x in (race.get('resultUrl'),subs.get(rid)) if x))
         err='NO_JRA_URL'
+        if rid in cached:
+            # Cash/result repair only; no repeat of the six-market acquisition.
+            for url in urls:
+                try:
+                    parsed=urllib.parse.urlsplit(url)
+                    if parsed.hostname not in ('www.jra.go.jp','jra.go.jp','sp.jra.jp'):continue
+                    ident=re.search(r'(?:pw|sw)01sde(?:10|01)(\d{2})(\d{4})(\d{2})(\d{2})(\d{2})(\d{8})',urllib.parse.unquote(url),re.I)
+                    if not ident or int(ident[1])!=venue_code(race['venue']) or int(ident[5])!=int(race['raceNo']) or ident[6]!=race['raceDate'].replace('-',''):continue
+                    opener=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+                    raw,_=hist.open_retry(opener,urllib.request.Request(url,headers={'User-Agent':hist.USER_AGENT,'Accept-Language':'ja-JP,ja;q=0.9'}),attempts=2,timeout=15)
+                    cash,res=parse_official_result(BeautifulSoup(raw.decode('cp932','replace'),'html.parser'))
+                    if cash or res:return rid,(cached[rid],cash,res),None
+                except Exception:continue
+            return rid,(cached[rid],{},{}),None
         for url in urls:
             try:return rid,odds_page(race,url,hist,choose),None
             except Exception as e:err=str(e)[:200]
@@ -403,7 +455,7 @@ def main():
                 quotes=verified[rid][0]
                 if [int(r['horseNo']) for r in runners]!=quotes['horses']:
                     gaps[rid]='FIELD_MISMATCH';continue
-                if any(not any((rid,bt,c) in pays for c in quotes['officialOdds'][MARKETS[bt]]) for bt in MARKETS):
+                if any(sum((rid,bt,c) in pays for c in quotes['officialOdds'][MARKETS[bt]])<(3 if bt=='ワイド' else 1) for bt in MARKETS):
                     gaps[rid]='MISSING_SIX_MARKET_PAYOUT';continue
                 winners=[int(x['horseNo']) for x in results.values() if num(x.get('finishPosition'))==1]
                 if not winners or any((rid,'単勝',str(h)) not in pays for h in winners):
@@ -423,14 +475,23 @@ def main():
         core.update_feature_state_for_date(state,day);update_extra(hist,rating,day)
     print('CANONICAL_TRAINING',json.dumps({'rows':len(Y),'dates':len(train_dates),'last_date':max(train_dates),'baseline_features':len(features),'added_features':len(E[0]),'params':params,'class_counts':class_counts,'missing_history_races':len(incomplete_history),'same_day_results_in_features':False},ensure_ascii=False),flush=True)
     assert max(train_dates)<'2026-08-01'
+    print('MATCHED_EVALUATION_RACES',len(groups),'gaps',dict(collections.Counter(gaps.values())),flush=True)
     if not groups:raise RuntimeError('NO_MATCHED_SIX_MARKET_RACES')
     X=np.asarray(X,dtype=np.float64);E=np.asarray(E,dtype=np.float64);Y=np.asarray(Y)
     # Original learner, same training rows, labels, hyperparameters; only extra columns differ.
     models={}
     for name,F in [('baseline_56',X),('race_level_72',np.column_stack([X,E]))]:
-        model=lgb.LGBMClassifier(**params,n_jobs=4,verbosity=-1)
-        model.fit(F,Y);model.booster_.save_model('class-six-'+name+'.txt');models[name]=model
-        print('MODEL_FIT',name,model.booster_.num_trees(),F.shape,flush=True)
+        modelpath=Path('class-six-'+name+'.txt')
+        if modelpath.exists() and os.getenv('CACHE_ONLY')!='1':
+            model=lgb.Booster(model_file=str(modelpath))
+            assert model.num_trees()==500 and model.num_feature()==F.shape[1]
+            print('MODEL_REUSED',name,model.num_trees(),F.shape,flush=True)
+        else:
+            model=lgb.LGBMClassifier(**params,n_jobs=4,verbosity=-1)
+            model.fit(F,Y)
+            model.booster_.save_model(str(modelpath));model=model.booster_
+            print('MODEL_FIT',name,model.num_trees(),F.shape,flush=True)
+        models[name]=model
     reports={};race_rows={n:[] for n in models}
     for rid,(date,quotes,bx,ex,race) in sorted(groups.items()):
         horses=quotes['horses'];refunds=set()
@@ -439,7 +500,7 @@ def main():
         chosen={}
         for name,model in models.items():
             F=bx if name=='baseline_56' else np.column_stack([bx,ex])
-            p=model.predict_proba(F)[:,1]
+            p=model.predict(F)
             chosen[name]=choose.choose(list(zip(horses,p)),quotes)
         for name,tickets in chosen.items():
             if len(tickets)!=2 or len(set(t[1] for t in tickets))!=2:raise RuntimeError('BAD_TICKET_POLICY')
