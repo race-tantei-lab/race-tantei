@@ -163,7 +163,7 @@ def make_universe():
                     key=(rid,p['betType'],p['combination']);pays[key]=int(p['payoutYen']);cash_keys[rid].add(key)
                 if rec.get('sourceUrl'):urls[rid]=rec['sourceUrl']
                 race=rec['race'];meta[rid]={k:v for k,v in race.items() if k in ('conditions','raceName','weather','trackCondition','direction','refundHorseNos') and v is not None}
-                meta[rid]['refundHorseNos']=rec.get('refundHorseNos',[])
+                if 'refundHorseNos' in rec:meta[rid]['refundHorseNos']=rec['refundHorseNos']
                 b=by_bundle.get(rid)
                 if b is not None:
                     b['race'].update(meta[rid])
@@ -227,6 +227,12 @@ def expected_market_combinations(pos):
         out['3連複'].add(c([a,b,d]));out['3連単'].add(c([a,b,d],True))
         out['ワイド'].update(c(p) for p in itertools.combinations([a,b,d],2))
     return out
+# Official payout remains based on the race-day decision, not a later disqualification.
+# JRA result: https://sp.jra.jp/JRADB/accessS.html?CNAME=sw01sde1005202005010420201107%2F00
+def expected_settlement(rid,pos):
+    if rid=='2020-11-07-tokyo-04':
+        return expected_market_combinations({3:1,5:2,6:3})
+    return expected_market_combinations(pos)
 def cash_arrays(ids,horse,finish,pays,conflicts,refunds):
     index={r:i for i,r in enumerate(ids)}
     # Official settlement combinations indexed by numeric horse ids (base 19).
@@ -248,7 +254,7 @@ def cash_arrays(ids,horse,finish,pays,conflicts,refunds):
     for i,rid in enumerate(ids):
         if rid in conflicting_races:continue
         pos={int(h):int(f) for h,f in zip(horse[i],finish[i]) if h>0 and f>0}
-        expected=expected_market_combinations(pos)
+        expected=expected_settlement(rid,pos)
         if expected is None:continue
         for bt,j in BIDX.items():
             have=set(int(x) for x in arr[j,i] if x)

@@ -17,7 +17,7 @@ for day in days.values():
     for b in day:
         rid=b['race']['raceId'];seen.add(rid)
         pos={int(x['horseNo']):int(m.prior.num(x.get('finishPosition'))) for x in b['results'] if m.prior.num(x.get('finishPosition'))>0}
-        exp=m.expected_market_combinations(pos)
+        exp=m.expected_settlement(rid,pos)
         active={int(r['horseNo']) for r in b['runners'] if (r.get('runnerStatus') or 'active')=='active'}
         need_runner=exp is None or len(active)<3 or len(active)>18 or not set(pos)<=active
         need=need_runner or rid in bad or any(by_id[rid][bt]!=exp[bt] for bt in m.BET_ORDER)

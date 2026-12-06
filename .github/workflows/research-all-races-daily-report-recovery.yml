@@ -1,0 +1,78 @@
+name: Resume remaining all-race settlements from official daily reports
+on:
+  push:
+    branches: [research/class-strength-roi-20261206]
+    paths:
+      - '.github/workflows/research-all-races-daily-report-recovery.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  recover-and-discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      OMP_NUM_THREADS: "4"
+      OPENBLAS_NUM_THREADS: "4"
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: all-race-auto-continuation-audit-and-model-results
+          run-id: 47636985357
+          github-token: ${{ github.token }}
+          path: resumed
+      - uses: actions/download-artifact@v4
+        with:
+          name: all-race-cash-recovery-manifest
+          run-id: 47632032367
+          github-token: ${{ github.token }}
+          path: recovery-base
+      - name: Restore prior official data and exact missing manifest
+        run: |
+          cp -a resumed/recovered-cash .
+          cp -a resumed/recovery-base/targets-*.json recovery-base/
+          cp resumed/recovery-base/recovery-manifest.json recovery-base/
+          mkdir -p previous-discovery
+          cp resumed/all-race-72-research/{cash-sources.json.gz,cash-conflicts.json,official-urls.json} previous-discovery/
+      - name: Verify extraction and correction independently before fetching
+        run: |
+          pip install lightgbm==4.6.0 numpy pandas beautifulsoup4 scikit-learn requests pymupdf pypdf
+          python -m py_compile scripts/recover-all-races-daily-reports.py scripts/research-all-races-72-discovery.py scripts/prepare-all-races-cash-recovery.py
+          python - <<'PY'
+          import importlib.util
+          s=importlib.util.spec_from_file_location('p','scripts/recover-all-races-daily-reports.py');m=importlib.util.module_from_spec(s);s.loader.exec_module(m)
+          expected={'単勝':['1'],'ワイド':['1-2','1-3','2-3'],'馬連':['1-2'],'馬単':['1-2'],'3連複':['1-2-3'],'3連単':['1-2-3']}
+          sec='払戻金・給付金単勝α150円複勝α110円枠連(1-2)400円馬連αβ300円馬単αβ450円ワイドαβ120円αγ180円βγ210円3連複αβγ600円3連単αβγ1000円票数'
+          result=m.decode_section(sec,expected,{})
+          assert len(result)==8 and ('ワイド','2-3',210) in result
+          assert m.HEAD.search('211098月28日晴良（28新潟2）第10日第1競走').groups()==('8','28','1')
+          print('PAYOUT_PARSER_PREFLIGHT_OK')
+          PY
+      - name: Recover remaining published daily settlement data only
+        run: python -u scripts/recover-all-races-daily-reports.py
+      - name: Verify all data and start search automatically only on exact completion
+        run: |
+          python -u scripts/prepare-all-races-cash-recovery.py
+          python -u scripts/research-all-races-72-discovery.py
+          python - <<'PY'
+          import json, pathlib
+          p=pathlib.Path('all-race-72-research')
+          a=json.loads((p/'data-completeness-gate.json').read_text())
+          if not a['model_search_authorized']:raise SystemExit('INCOMPLETE_OFFICIAL_DATA; NO MODEL SEARCH')
+          assert (p/'all-race-search.json').exists()
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: all-race-daily-reports-audit-and-results
+          path: |
+            all-race-72-research/
+            recovery-base/recovery-manifest.json
+            recovery-base/targets-*.json
+            recovered-cash/
+          retention-days: 30
