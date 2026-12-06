@@ -93,6 +93,16 @@ def make_universe():
             late_file.parent.mkdir(parents=True,exist_ok=True)
             with gzip.open(late_file,'wt',encoding='utf8') as fp:json.dump({'cash':[[r,b,c,v] for (r,b,c),v in late_cash.items()],'meta':late_meta,'entries':entries},fp,ensure_ascii=False,separators=(',',':'))
     universe=set(cal)|{rid for rid,r in late_meta.items() if str(r.get('raceDate',''))>'2026-08-09'}
+    # JRA explicitly announced cancellation of the whole 2026-09-21 Nakayama
+    # meeting and its replacement on Sep 22. This is a reconciliation of the
+    # calendar, not a model-selection rule. Do not remove any other race.
+    cancelled={f'2026-09-21-nakayama-{n:02d}' for n in range(1,13)}
+    cancelled_in_inventory=universe&cancelled
+    assert all(late_meta[r].get('status')=='cancelled' for r in cancelled_in_inventory)
+    if cancelled_in_inventory:
+        assert all(f'2026-09-22-nakayama-{n:02d}' in universe for n in range(1,13))
+    scheduled_inventory=len(universe)
+    universe-=cancelled_in_inventory
     days=collections.defaultdict(list);seen=set();races={rid:{k:v for k,v in r.items() if k!='originalTickets'} for rid,r in cal.items()}
     races.update(late_meta)
     for path in sorted((ROOT/'data/ten-year-runners').glob('????-??.json.gz')):
@@ -101,7 +111,7 @@ def make_universe():
             days[r['raceDate']].append(b)
     assert len(seen)==34566
     for rid,rr in entries.items():
-        if rid in seen:continue
+        if rid in seen or rid not in universe:continue
         r=late_meta[rid];runners=[dict(zip(prior.RUNNER_COLUMNS,x)) for x in rr]
         results=[{k:x[k] for k in ('horseNo','finishPosition','timeText','final3f')} for x in runners if x.get('finishPosition') is not None]
         days[r['raceDate']].append({'race':r,'runners':runners,'results':results});seen.add(rid)
@@ -117,7 +127,8 @@ def make_universe():
             bt,c,_,ret=t
             if int(ret)>1000 and int(ret)%10==0:
                 merge_cash(pays,rid,bt,c,int(ret)//10,conflicts);archived+=1
-    for (rid,bt,c),v in late_cash.items():merge_cash(pays,rid,bt,c,v,conflicts)
+    for (rid,bt,c),v in late_cash.items():
+        if rid in universe:merge_cash(pays,rid,bt,c,v,conflicts)
     previous=ROOT/'previous-discovery'
     if (previous/'cash-sources.json.gz').exists():
         for k in json.loads((previous/'cash-conflicts.json').read_text() or '[]'):
@@ -132,6 +143,10 @@ def make_universe():
         d1rows,scan=load_earlier_d1(universe,pays,conflicts)
         print('CASH_SOURCE_COUNTS',archived,prior_count,d1rows,len(pays),len(conflicts),flush=True)
     by_bundle={b['race']['raceId']:b for day in days.values() for b in day}
+    # Each recovered record is independently verified to contain the entire
+    # winning set. Replace the old market as a whole; do not retain bad extra keys.
+    cash_keys=collections.defaultdict(set)
+    for k in pays:cash_keys[k[0]].add(k)
     recovered=0
     for path in sorted((ROOT/'recovered-cash').rglob('official-*.jsonl')):
         with path.open(encoding='utf8') as fp:
@@ -142,8 +157,11 @@ def make_universe():
                 # Independently verified official page supersedes conflicting stored rows.
                 old_keys=[k for k in list(conflicts) if k[0]==rid]
                 for k in old_keys:conflicts.discard(k)
+                for k in cash_keys[rid]:pays.pop(k,None)
+                cash_keys[rid].clear()
                 for p in rec['payouts']:
-                    key=(rid,p['betType'],p['combination']);pays[key]=int(p['payoutYen'])
+                    key=(rid,p['betType'],p['combination']);pays[key]=int(p['payoutYen']);cash_keys[rid].add(key)
+                if rec.get('sourceUrl'):urls[rid]=rec['sourceUrl']
                 race=rec['race'];meta[rid]={k:v for k,v in race.items() if k in ('conditions','raceName','weather','trackCondition','direction','refundHorseNos') and v is not None}
                 meta[rid]['refundHorseNos']=rec.get('refundHorseNos',[])
                 b=by_bundle.get(rid)
@@ -152,7 +170,15 @@ def make_universe():
                     if rec.get('repairRunnerData'):
                         b['results']=rec['results']
                         if rec.get('runners'):b['runners']=rec['runners']
+                elif rec.get('repairRunnerData') and rec.get('runners') and rec.get('results'):
+                    b={'race':{**races.get(rid,{}),**race,'raceId':rid},'runners':rec['runners'],'results':rec['results']}
+                    days[b['race']['raceDate']].append(b);by_bundle[rid]=b;seen.add(rid)
                 recovered+=1
+    inventory.update({'scheduled_inventory_including_cancelled':scheduled_inventory,'cancelled_races':sorted(cancelled_in_inventory),
+                      'cancellation_source':'https://www.jra.go.jp/news/202609/092003.html',
+                      'replacement_source':'https://jra.jp/news/202609/092105.html',
+                      'runner_bundles':len(seen),'missing_runner_bundles':sorted(universe-seen)})
+    (OUT/'inventory.json').write_text(json.dumps(inventory,ensure_ascii=False,indent=2))
     print('OFFICIAL_RECOVERY_RECORDS_MERGED',recovered,'cash',len(pays),flush=True)
     return universe,days,races,pays,conflicts,meta,urls,inventory
 def build(universe,days,meta):
@@ -456,5 +482,10 @@ def main():
         return
     report=search(*built,pays,conflicts)
     report['inventory']=inventory
+    # Report only observed, exact cash ROI >100% as qualifying candidates.
+    # Holdout is reported separately; retrospective selection is not a guarantee.
+    report['qualifying_candidates']=[r for r in report['shortlist'] if r['full']['roi_exact_pct'] is not None and r['full']['roi_exact_pct']>100]
+    report['qualifying_count']=len(report['qualifying_candidates'])
+    report['model_search_completed']=True
     (OUT/'all-race-search.json').write_text(json.dumps(report,ensure_ascii=False,indent=2))
 if __name__=='__main__':main()

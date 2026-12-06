@@ -1,0 +1,87 @@
+name: Continue existing all-race data recovery into gated discovery
+on:
+  push:
+    branches: [research/class-strength-roi-20261206]
+    paths:
+      - '.github/workflows/research-all-races-auto-continuation.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: all-race-completion-47632032367
+  cancel-in-progress: false
+jobs:
+  await_existing_recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_RUN: '47632032367'
+    steps:
+      - name: Wait only for the already started annual collection jobs
+        shell: bash
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 345); do
+            info=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/jobs?per_page=100")
+            ready=$(jq '[.jobs[] | select(.name | startswith("recover (")) | select(.status=="completed")] | length' <<<"$info")
+            echo "Existing annual jobs finished: $ready/11"
+            if [ "$ready" -eq 11 ]; then exit 0; fi
+            status=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" --jq .status)
+            if [ "$status" = "completed" ]; then exit 0; fi
+            sleep 60
+          done
+          echo "Existing run has not finished within the runner limit" >&2
+          exit 1
+  continue:
+    needs: await_existing_recovery
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OMP_NUM_THREADS: "4"
+      OPENBLAS_NUM_THREADS: "4"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: all-race-72-discovery-results
+          run-id: 47631594143
+          github-token: ${{ github.token }}
+          path: previous-discovery
+      - uses: actions/download-artifact@v4
+        with:
+          name: all-race-cash-recovery-manifest
+          run-id: 47632032367
+          github-token: ${{ github.token }}
+          path: recovery-base
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: all-race-cash-recovered-*
+          run-id: 47632032367
+          github-token: ${{ github.token }}
+          path: recovered-cash
+          merge-multiple: true
+      - name: Install existing research environment
+        run: |
+          pip install lightgbm==4.6.0 numpy pandas beautifulsoup4 scikit-learn requests
+          npm ci --no-audit --no-fund
+          python -m py_compile scripts/research-all-races-72-discovery.py scripts/prepare-all-races-cash-recovery.py scripts/continue-all-races-automatically.py
+      - name: Resolve only remaining gaps; verify full data; search only if ready
+        run: python -u scripts/continue-all-races-automatically.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: all-race-auto-continuation-audit-and-model-results
+          path: |
+            all-race-72-research/
+            recovery-base/recovery-manifest.json
+            recovery-base/targets-*.json
+            recovered-cash/
+          retention-days: 30

@@ -2,12 +2,21 @@
  * No generated odds are ever used or saved, no D1 writes.
  */
 import {readFile,mkdir,appendFile,writeFile} from "node:fs/promises";
-import {getArchiveResultUrls} from "../src/v1/three-month-archive.js";
+import {getArchiveResultUrls,parseArchiveResultCnames} from "../src/v1/three-month-archive.js";
 import {fetchJraPage,parseResultPage,pageLooksLikeResult} from "../src/v1/jra.js";
 import {parseDesktopPayouts,parseDesktopResultRunners} from "../src/v1/three-month-desktop.js";
 const year=String(process.env.RECOVERY_YEAR||"");
 if(!/^20(1[6-9]|2[0-6])$/.test(year))throw Error("BAD_YEAR");
 const targets=JSON.parse(await readFile("recovery-base/targets-"+year+".json","utf8"));
+const seedUrls:Record<string,string>={
+ "2024-02-24-nakayama-03":"https://www.jra.go.jp/JRADB/accessS.html?CNAME=pw01sde1006202402010320240224%2F71",
+ "2024-02-24-nakayama-04":"https://www.jra.go.jp/JRADB/accessS.html?CNAME=pw01sde1006202402010420240224%2F26",
+ "2024-02-24-nakayama-05":"https://www.jra.go.jp/JRADB/accessS.html?CNAME=pw01sde0106202402010520240224%2FFC",
+ "2024-02-24-nakayama-06":"https://www.jra.go.jp/JRADB/accessS.html?CNAME=pw01sde1006202402010620240224%2F90",
+ "2024-02-24-nakayama-08":"https://www.jra.go.jp/JRADB/accessS.html?CNAME=pw01sde1006202402010820240224%2FFA",
+ "2024-02-24-nakayama-01":"https://sp.jra.jp/JRADB/accessS.html?CNAME=sw01sde1006202402010120240224%2F94"
+};
+for(const x of targets)if(seedUrls[x.raceId])x.resultUrl=seedUrls[x.raceId];
 await mkdir("recovered-cash",{recursive:true});
 const resultFile="recovered-cash/official-"+year+".jsonl";
 const gapFile="recovered-cash/gaps-"+year+".json";
@@ -16,7 +25,7 @@ const types=["単勝","ワイド","馬連","馬単","3連複","3連単"];
 function urlRaceId(url:string):string|null{
   try {
     const u=new URL(url);
-    if(!["www.jra.go.jp","jra.go.jp","sp.jra.jp"].includes(u.hostname))return null;
+    if(!["www.jra.go.jp","jra.jp","sp.jra.jp"].includes(u.hostname))return null;
     const c=u.searchParams.get("CNAME")||"";
     const m=c.match(/(?:pw|sw)01sde(?:10|01)(\d{2})(\d{4})(\d{2})(\d{2})(\d{2})(\d{8})/i);
     if(!m||!venues[Number(m[1])])return null;
@@ -93,6 +102,23 @@ for(const [ym,rows] of monthGroups){
  if(rows.some(t=>!t.resultUrl||urlRaceId(t.resultUrl)!==t.raceId)){
    try{for(const u of await getArchiveResultUrls(ym)){const id=urlRaceId(u);if(id)links.set(id,u);}}
    catch(e){console.log("ARCHIVE_MONTH_GAP",ym,String(e));if(/BLOCKED_PAGE|ARCHIVE_BLOCKED|HTTP_429/i.test(String(e)))blocked=true;}
+ }
+ // Missing race links can also be found on a verified result page for the
+ // same meeting, rather than inventing the signed checksum.
+ const missing=rows.filter(t=>urlRaceId(t.resultUrl||"")!==t.raceId&&!links.has(t.raceId));
+ for(const day of new Set(missing.map(x=>x.raceId.slice(0,-3)))){
+   if(blocked)break;
+   const candidate=rows.find(x=>x.raceId.slice(0,-3)===day&&urlRaceId(x.resultUrl||"")===x.raceId);
+   const other=[...links].find(([id])=>id.slice(0,-3)===day);
+   const url=candidate?.resultUrl||other?.[1];
+   if(!url)continue;
+   try{
+     const page=await fetchJraPage(url);
+     for(const c of parseArchiveResultCnames(page.html)){
+       const u="https://www.jra.go.jp/JRADB/accessS.html?CNAME="+encodeURIComponent(c);
+       const id=urlRaceId(u);if(id&&!links.has(id))links.set(id,u);
+     }
+   }catch(e){if(/BLOCKED_PAGE|HTTP_429/i.test(String(e)))blocked=true;}
  }
  const retryRows:any[]=[];
  async function pool(xs:any[],retry:boolean){

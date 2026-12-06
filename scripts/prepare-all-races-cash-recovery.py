@@ -18,10 +18,12 @@ for day in days.values():
         rid=b['race']['raceId'];seen.add(rid)
         pos={int(x['horseNo']):int(m.prior.num(x.get('finishPosition'))) for x in b['results'] if m.prior.num(x.get('finishPosition'))>0}
         exp=m.expected_market_combinations(pos)
-        need=exp is None or rid in bad or any(by_id[rid][bt]!=exp[bt] for bt in m.BET_ORDER)
+        active={int(r['horseNo']) for r in b['runners'] if (r.get('runnerStatus') or 'active')=='active'}
+        need_runner=exp is None or len(active)<3 or len(active)>18 or not set(pos)<=active
+        need=need_runner or rid in bad or any(by_id[rid][bt]!=exp[bt] for bt in m.BET_ORDER)
         if not need:complete[rid[:4]]+=1;continue
         expected={bt:sorted(v) for bt,v in exp.items()} if exp else None
-        targets[rid[:4]].append({'raceId':rid,'resultUrl':urls.get(rid),'expected':expected,'repairRunnerData':exp is None})
+        targets[rid[:4]].append({'raceId':rid,'resultUrl':urls.get(rid),'expected':expected,'repairRunnerData':need_runner})
         missing[rid[:4]]+=1
 for rid in sorted(universe-seen):
     targets[rid[:4]].append({'raceId':rid,'resultUrl':urls.get(rid),'expected':None,'repairRunnerData':True});missing[rid[:4]]+=1
