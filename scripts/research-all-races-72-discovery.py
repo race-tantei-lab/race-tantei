@@ -437,6 +437,23 @@ def main():
     with gzip.open(OUT/'cash-sources.json.gz','wt',encoding='utf8') as f:json.dump([[r,b,c,v] for (r,b,c),v in pays.items()],f,ensure_ascii=False,separators=(',',':'))
     (OUT/'official-urls.json').write_text(json.dumps(urls,ensure_ascii=False))
     (OUT/'cash-conflicts.json').write_text(json.dumps(sorted(conflicts),ensure_ascii=False))
+    # Hard data-completeness prerequisite. Do not rank, fit, select, or optimize
+    # a candidate on a cash floor or on a reduced universe.
+    X,mask,horse,finish,ids,classes,surface,dist,venue,rn,refunds=built
+    _,_,complete=cash_arrays(ids,horse,finish,pays,conflicts,refunds)
+    missing_races=sorted(universe-set(ids))
+    missing_markets={bt:[str(ids[i]) for i in np.flatnonzero(~complete[j])] for j,bt in enumerate(BET_ORDER)}
+    ready=not missing_races and not conflicts and all(not v for v in missing_markets.values())
+    audit={'all_race_inventory':len(universe),'feature_races':len(ids),'missing_races':missing_races,
+           'missing_or_unverified_market_races':missing_markets,'conflicts':[list(k) for k in sorted(conflicts)],
+           'model_search_authorized':ready}
+    (OUT/'data-completeness-gate.json').write_text(json.dumps(audit,ensure_ascii=False,indent=2))
+    print('DATA_COMPLETENESS_GATE',json.dumps({'ready':ready,'universe':len(universe),'feature_races':len(ids),
+          'missing_races':len(missing_races),'market_gaps':{k:len(v) for k,v in missing_markets.items()},
+          'conflicts':len(conflicts)},ensure_ascii=False),flush=True)
+    if not ready:
+        print('MODEL_SEARCH_BLOCKED_PENDING_FULL_OFFICIAL_DATA',flush=True)
+        return
     report=search(*built,pays,conflicts)
     report['inventory']=inventory
     (OUT/'all-race-search.json').write_text(json.dumps(report,ensure_ascii=False,indent=2))

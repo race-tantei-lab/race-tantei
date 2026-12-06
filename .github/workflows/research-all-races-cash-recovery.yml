@@ -1,9 +1,6 @@
 name: Complete missing official payouts for all races
 on:
-  push:
-    branches: [research/class-strength-roi-20261206]
-    paths:
-      - '.github/workflows/research-all-races-cash-recovery.yml'
+  workflow_dispatch:
 permissions:
   contents: read
   actions: read
@@ -77,7 +74,7 @@ jobs:
           path: recovered-cash/
           retention-days: 30
   recheck:
-    if: always() && needs.prepare.result == 'success'
+    if: needs.prepare.result == 'success' && needs.recover.result == 'success'
     needs: [prepare, recover]
     runs-on: ubuntu-latest
     timeout-minutes: 30

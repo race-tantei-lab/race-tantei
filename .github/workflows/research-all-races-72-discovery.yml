@@ -1,10 +1,6 @@
 name: All races 72 feature and race selection discovery
 on:
-  push:
-    branches: [research/class-strength-roi-20261206]
-    paths:
-      - '.github/workflows/research-all-races-72-discovery.yml'
-      - 'scripts/research-all-races-72-discovery.py'
+  workflow_dispatch:
 permissions:
   contents: read
   actions: read
