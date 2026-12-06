@@ -28,7 +28,7 @@ jobs:
               def handle_data(self,data):
                   if self.depth:self.data.append(data)
           base='https://race-tantei-phase0.race-tantei.workers.dev'
-          for rid in ['2026-12-05-chukyo-12','2026-12-05-nakayama-09','2026-12-05-hanshin-08']:
+          for rid in ['2026-12-06-chukyo-11']:
               try:
                   req=urllib.request.Request(base+'/races/'+rid,headers={'User-Agent':'race-tantei read-only verification'})
                   with urllib.request.urlopen(req,timeout=20) as res: html=res.read().decode('utf-8')
