@@ -1,0 +1,21 @@
+name: Research past race class and opponent strength
+on:
+  push:
+    branches: [research/class-strength-roi-20261206]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check archive availability without production D1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for id in 9087261097 9074033903 9056288221 9086766461; do
+            echo "ARCHIVE $id"
+            gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/$id" --jq '{id,name,expired,size_in_bytes,expires_at}' || true
+          done
