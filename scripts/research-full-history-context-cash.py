@@ -80,7 +80,7 @@ def train_predict(X,Z,mask,horse,finish,months,dates,codes,values):
         train=np.flatnonzero(months<first)
         if WINDOW:
             t=a.monthly_index(first)
-            train=train[np.array([a.monthly_index(x)>=t-WINDOW for x in months[train]])]
+            train=train[np.array([a.monthly_index(x)>=t-WINDOW for x in months[train]],dtype=bool)]
         test=np.flatnonzero(np.isin(months,block))
         assert not len(train) or max(months[train])<first
         if not len(train):
@@ -97,7 +97,7 @@ def train_predict(X,Z,mask,horse,finish,months,dates,codes,values):
             out=np.zeros(mask[test].shape,np.float32);out[mask[test]]=mdl.predict(G,num_threads=4)
             dest[test]=out
             mdl.booster_.save_model(str(folder/(name+'.txt')))
-        rows.append({'test_months':block,'train_races':len(train),'train_first':str(months[train].min()),'train_last':str(months[train].max())})
+        rows.append({'test_months':block,'train_races':len(train),'train_first':str(min(months[train])),'train_last':str(max(months[train]))})
         print('FULL_HISTORY_TRAIN_BLOCK',first,len(train),len(test),flush=True)
         del F,G
     rank=zscale(rank,mask);c20=zscale(c20,mask);c100=zscale(c100,mask)
