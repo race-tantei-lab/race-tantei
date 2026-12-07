@@ -1,0 +1,122 @@
+name: Full historical chronological mechanism and cash model development
+on:
+  push:
+    branches: [research/class-strength-roi-20261206]
+    paths:
+      - '.github/workflows/research-full-history-context-cash.yml'
+permissions:
+  contents: write
+  actions: read
+jobs:
+  develop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        window: [6, 12, 24, 0]
+    env:
+      OMP_NUM_THREADS: "4"
+      OPENBLAS_NUM_THREADS: "4"
+      APPROVED_EXCLUSION_79: "1"
+      FULL_WINDOW: ${{ matrix.window }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: 727e04ede8087bb8dbea89818d24809f70164add
+          path: permanent
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Restore exact verified archive bytes only
+        run: |
+          pip install lightgbm==4.6.0 numpy pandas beautifulsoup4 scikit-learn requests
+          test -f permanent/data-archive/catalog.json
+          python scripts/restore-race-data-archive.py restore --archive permanent/data-archive --artifact 15979818712 --dest recovery-base
+          python scripts/restore-race-data-archive.py restore --archive permanent/data-archive --artifact 15987801837 --dest resumed
+          cp -a resumed/recovered-cash .
+          cp -a resumed/recovery-base/targets-*.json recovery-base/
+          cp resumed/recovery-base/recovery-manifest.json recovery-base/
+          mkdir -p previous-discovery
+          cp resumed/all-race-72-research/{cash-sources.json.gz,cash-conflicts.json,official-urls.json} previous-discovery/
+          python -m py_compile scripts/research-full-history-context-cash.py
+      - name: Develop and test the entire 125-month history, including both boundary months
+        run: |
+          python -u scripts/research-full-history-context-cash.py
+          python - <<'PY'
+          import json,pathlib
+          r=json.loads(pathlib.Path('full-history-cash/full-history-report.json').read_text())
+          assert r['feature_races']==35603 and len(r['months'])==125 and r['complete_months']==123
+          assert r['all_eligible_races_evaluated'] and r['no_recent_period_preference'] and r['full_period_weighted_cash']
+          assert not r['current_final_odds_used'] and not r['source_data_refetched'] and not r['production_modified']
+          assert sum(s['qualified'] for s in r['schemes'])==r['qualifying_count']
+          for c in r['shortlist']:
+              assert c['full']['roi_exact_pct']>100 and c['full']['roi_ex_max_keep_stake_pct']>100
+              assert all(x['roi_exact_pct']>100 for x in c['annual'].values())
+              assert all(x['roi_exact_pct']>100 for k,x in c['monthly'].items() if k not in r['partial_boundary_months'])
+              assert c['minimum_stake_yen']==2000 and c['minimum_races_per_venue_day']==3
+          print('VERIFIED_FULL_HISTORY_MODEL_DEVELOPMENT',r['window_months'],r['rules_actually_evaluated'],r['qualifying_count'])
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: full-history-cash-${{ matrix.window }}
+          path: |
+            full-history-cash/
+            all-race-72-research/data-completeness-gate.json
+          retention-days: 30
+  archive:
+    if: always()
+    needs: develop
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    concurrency:
+      group: race-data-permanent-archive
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: research
+      - uses: actions/checkout@v4
+        with:
+          ref: archive/race-data
+          path: permanent
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: full-history-cash-*
+          path: output
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Save and verify new full-history development outputs
+        run: |
+          pip install requests
+          python - <<'PY'
+          import importlib.util,json,pathlib,os
+          p=pathlib.Path('permanent/data-archive').resolve()
+          sp=importlib.util.spec_from_file_location('arc','research/scripts/restore-race-data-archive.py')
+          a=importlib.util.module_from_spec(sp);sp.loader.exec_module(a)
+          run=os.environ['GITHUB_RUN_ID'];rows=[]
+          for folder in sorted(pathlib.Path('output').glob('full-history-cash-*')):
+              files=[]
+              for f in sorted(folder.rglob('*')):
+                  if not f.is_file():continue
+                  b=f.read_bytes();entry={'path':str(f.relative_to(folder)),'category':a.category(folder.name,str(f)),**a.store(p,b)}
+                  assert a.verified_bytes(p,entry)==b
+                  files.append(entry)
+              a.dump(p/'research-manifests'/f'{run}-{folder.name}.json',{'run_id':run,'name':folder.name,'files':files})
+              rows.append({'name':folder.name,'files':len(files),'complete_report':any(folder.rglob('full-history-report.json'))})
+          a.dump(p/'research-manifests'/f'{run}-index.json',{'run_id':run,'outputs':rows,'no_new_source_acquisition':True})
+          assert rows
+          print('FULL_HISTORY_OUTPUTS_ARCHIVED',json.dumps(rows))
+          PY
+          cd permanent
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f data-archive/
+          git diff --cached --quiet || git commit -m "Archive full-history cash model development run ${GITHUB_RUN_ID}"
+          git push origin HEAD:refs/heads/archive/race-data
+          test "$(git rev-parse HEAD)" = "$(git ls-remote origin refs/heads/archive/race-data | cut -f1)"
+          echo "FULL_HISTORY_ARCHIVE_VERIFIED $(git rev-parse HEAD)"

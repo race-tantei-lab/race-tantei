@@ -1,5 +1,9 @@
 # Instructions for all coding and research agents — レース探偵
 
+## Latest user correction (2026-12-07): no arbitrary period selection
+
+Evaluate all 35,603 eligible stored races throughout 2016-08 through 2026-12 (125 observed months), not only August–December 2026 or another selected period. Partial boundary months must contribute all actual purchased/returned yen to full-period ROI and be shown separately, not equally weighted with complete months. No unrequested period preference, extra exclusion, or change of stake/coverage conditions. Full-period development must use the durable data archive and retain old results; never promote a recent-only profitable policy. Chronological models must disclose cold-start history and any unverified pre-race timestamp or payout amount limitations.
+
 ## Latest user directive — 2026-12-07: preserve and reuse all data
 
 Before any research, read `data-management/DATA_REGISTRY.md`, then `archive/race-data:data-archive/catalog.json` and manifests. The permanent content-addressed archive is the source of truth; never download from JRA or query D1 again for data already acquired. Restore and verify existing data first. Separate source data, recovery, derived features, model weights and evaluation. Obtain only explicitly justified new/missing keys; never re-acquire the 79 approved exclusions without a new instruction. Reuse completed training/results if inputs, code and settings match. Archive new outputs before declaring completion. Never alter main, D1 or locked predictions for archiving. Do not equate archive job registration with saved data.
