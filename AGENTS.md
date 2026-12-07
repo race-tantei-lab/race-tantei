@@ -1,5 +1,9 @@
 # Instructions for all coding and research agents — レース探偵
 
+## Latest user directive — 2026-12-07: preserve and reuse all data
+
+Before any research, read `data-management/DATA_REGISTRY.md`, then `archive/race-data:data-archive/catalog.json` and manifests. The permanent content-addressed archive is the source of truth; never download from JRA or query D1 again for data already acquired. Restore and verify existing data first. Separate source data, recovery, derived features, model weights and evaluation. Obtain only explicitly justified new/missing keys; never re-acquire the 79 approved exclusions without a new instruction. Reuse completed training/results if inputs, code and settings match. Archive new outputs before declaring completion. Never alter main, D1 or locked predictions for archiving. Do not equate archive job registration with saved data.
+
 **Read these before every change:** `HANDOFF.md`, `config/canonical-production-manifest.json`, and `docs/CURRENT_RESEARCH_EVALUATION_RULES_20261107.md`.
 
 ## Highest-priority user directives (2026-11-07)
