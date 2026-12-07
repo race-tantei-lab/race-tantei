@@ -1,0 +1,104 @@
+name: Develop contextual forward cash policy selection
+on:
+  push:
+    branches: [research/class-strength-roi-20261206]
+    paths:
+      - '.github/workflows/research-context-cash-adaptive.yml'
+permissions:
+  contents: write
+  actions: read
+jobs:
+  context:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [historical_cash, archived_final_proxy]
+    env:
+      OMP_NUM_THREADS: "4"
+      OPENBLAS_NUM_THREADS: "4"
+      CONTEXT_MODE: ${{ matrix.mode }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: f43b797b441f18aa1d92fd4b9626c8220d30be37
+          path: permanent
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Learn contextual policies using only permanently stored data and prior settled dates
+        run: |
+          pip install numpy pandas lightgbm==4.6.0 beautifulsoup4 scikit-learn requests
+          python -m py_compile scripts/research-context-cash-adaptive.py
+          python -u scripts/research-context-cash-adaptive.py
+          python - <<'PY'
+          import json,pathlib
+          r=json.loads(pathlib.Path('context-policy-results/context-report.json').read_text())
+          assert r['context_models']==2100 and r['policies_actually_evaluated']==168000
+          assert r['same_day_outcomes_not_used'] and not r['source_data_refetched'] and not r['production_modified']
+          for x in r['focus_candidates']:
+              assert all(x['monthly'][k]['roi_pct']>100 for k in r['months'][7:])
+              assert x['august_ex_max_roi_pct']>100
+          print('VERIFIED_CONTEXT_DEVELOPMENT',r['mode'],r['policies_actually_evaluated'],r['focus_count'])
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: context-cash-${{ matrix.mode }}
+          path: context-policy-results/
+          retention-days: 30
+  archive:
+    if: always()
+    needs: context
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    concurrency:
+      group: race-data-permanent-archive
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: research
+      - uses: actions/checkout@v4
+        with:
+          ref: archive/race-data
+          path: permanent
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: context-cash-*
+          path: output
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Store contextual model outputs in permanent data archive
+        run: |
+          pip install requests
+          python - <<'PY'
+          import importlib.util,json,pathlib,os
+          p=pathlib.Path('permanent/data-archive').resolve()
+          sp=importlib.util.spec_from_file_location('arc','research/scripts/restore-race-data-archive.py')
+          a=importlib.util.module_from_spec(sp);sp.loader.exec_module(a)
+          run=os.environ['GITHUB_RUN_ID'];rows=[]
+          for folder in sorted(pathlib.Path('output').glob('context-cash-*')):
+              files=[]
+              for f in sorted(folder.rglob('*')):
+                  if not f.is_file():continue
+                  b=f.read_bytes();entry={'path':str(f.relative_to(folder)),'category':a.category(folder.name,str(f)),**a.store(p,b)}
+                  assert a.verified_bytes(p,entry)==b
+                  files.append(entry)
+              a.dump(p/'research-manifests'/f'{run}-{folder.name}.json',{'run_id':run,'name':folder.name,'files':files})
+              rows.append({'name':folder.name,'files':len(files),'complete_report':(folder/'context-report.json').is_file()})
+          a.dump(p/'research-manifests'/f'{run}-index.json',{'run_id':run,'outputs':rows,'no_new_source_acquisition':True})
+          assert rows
+          print('NEW_CONTEXT_RESEARCH_ARCHIVED',json.dumps(rows))
+          PY
+          cd permanent
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f data-archive/
+          git diff --cached --quiet || git commit -m "Archive contextual cash model research run ${GITHUB_RUN_ID}"
+          git push origin HEAD:refs/heads/archive/race-data
+          test "$(git rev-parse HEAD)" = "$(git ls-remote origin refs/heads/archive/race-data | cut -f1)"
+          echo "NEW_CONTEXT_ARCHIVE_VERIFIED $(git rev-parse HEAD)"
