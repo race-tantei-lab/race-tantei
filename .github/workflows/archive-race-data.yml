@@ -1,0 +1,66 @@
+name: Permanently archive existing racing datasets and research outputs
+on:
+  push:
+    branches: [research/class-strength-roi-20261206]
+    paths:
+      - '.github/workflows/archive-race-data.yml'
+      - 'data-management/archive-plan.json'
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: race-data-permanent-archive
+  cancel-in-progress: false
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: research
+      - uses: actions/checkout@v4
+        with:
+          ref: archive/race-data
+          path: permanent
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Save existing data only, verify checksums, and inventory repository artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pip install requests
+          python -m py_compile research/scripts/restore-race-data-archive.py
+          python -u research/scripts/restore-race-data-archive.py archive --archive permanent
+      - name: Commit data objects and manifests on archive branch only
+        run: |
+          cp research/scripts/restore-race-data-archive.py permanent/data-archive/restore-race-data-archive.py
+          cp research/data-management/archive-plan.json permanent/data-archive/archive-plan.json
+          cd permanent
+          test "$(git branch --show-current)" = "archive/race-data"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f data-archive/
+          git diff --cached --quiet || git commit -m "Archive existing racing research data and verified content-addressed receipts"
+          git push origin HEAD:refs/heads/archive/race-data
+          test "$(git rev-parse HEAD)" = "$(git ls-remote origin refs/heads/archive/race-data | cut -f1)"
+          echo "ARCHIVE_BRANCH_PUSH_VERIFIED $(git rev-parse HEAD)"
+      - name: Restore canonical cash and recovery files from permanent objects
+        run: |
+          python -u research/scripts/restore-race-data-archive.py restore --archive permanent/data-archive --artifact 16027356664 --dest restored-canonical
+          python -u research/scripts/restore-race-data-archive.py restore --archive permanent/data-archive --artifact 15979818712 --dest restored-late
+          python -u research/scripts/restore-race-data-archive.py restore --archive permanent/data-archive --artifact 15987801837 --dest restored-recovery
+          python - <<'PY'
+          import json,pathlib,gzip
+          p=pathlib.Path('permanent/data-archive')
+          c=json.loads((p/'catalog.json').read_text())
+          assert c['all_required_saved'],(c['required_archived'],c['required_artifacts'],c['blocked'],c['required_skipped_files'])
+          assert c['known_counts']['complete_cash_races']==35603
+          assert pathlib.Path('restored-canonical/cash-sources.json.gz').is_file()
+          assert pathlib.Path('restored-late/late.json.gz').is_file()
+          assert pathlib.Path('restored-recovery/recovered-cash').is_dir()
+          g=json.loads(pathlib.Path('restored-canonical/data-completeness-gate.json').read_text())
+          assert g['eligible_search_races']==35603 and len(g['user_approved_exclusions'])==79
+          print('PERMANENT_DATA_ARCHIVE_VERIFIED',c['required_archived'],c['files'],c['unique_file_objects'])
+          PY
