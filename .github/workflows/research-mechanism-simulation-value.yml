@@ -1,0 +1,141 @@
+name: Develop mechanism-conditioned race simulation and value selection
+on:
+  push:
+    branches: [research/class-strength-roi-20261206]
+    paths:
+      - '.github/workflows/research-mechanism-simulation-value.yml'
+permissions:
+  contents: write
+  actions: read
+jobs:
+  simulation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - window: 6
+            cash: '16026757561,16026732245'
+          - window: 12
+            cash: '16026882113,16027137077'
+          - window: 24
+            cash: '16027356664,16027103674'
+    env:
+      OMP_NUM_THREADS: "4"
+      OPENBLAS_NUM_THREADS: "4"
+      APPROVED_EXCLUSION_79: "1"
+      SIM_WINDOW: ${{ matrix.window }}
+      SIM_CASH_ARTIFACTS: ${{ matrix.cash }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: 586a1d4edd4fc0f0790449b4089611e7ab164d52
+          path: permanent
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Restore permanent source data, existing trained weights and approved exceptions
+        run: |
+          pip install lightgbm==4.6.0 numpy pandas beautifulsoup4 scikit-learn requests
+          test -f permanent/data-archive/catalog.json
+          python scripts/restore-race-data-archive.py restore --archive permanent/data-archive --artifact 15979818712 --dest recovery-base
+          python scripts/restore-race-data-archive.py restore --archive permanent/data-archive --artifact 15987801837 --dest resumed
+          cp -a resumed/recovered-cash .
+          cp -a resumed/recovery-base/targets-*.json recovery-base/
+          cp resumed/recovery-base/recovery-manifest.json recovery-base/
+          mkdir -p previous-discovery
+          cp resumed/all-race-72-research/{cash-sources.json.gz,cash-conflicts.json,official-urls.json} previous-discovery/
+          python - <<'PY'
+          import sys,os,json
+          from pathlib import Path
+          sys.path.insert(0,'scripts')
+          import importlib.util
+          sp=importlib.util.spec_from_file_location('archive','scripts/restore-race-data-archive.py')
+          a=importlib.util.module_from_spec(sp);sp.loader.exec_module(a)
+          root=Path('permanent/data-archive').resolve()
+          for aid in os.environ['SIM_CASH_ARTIFACTS'].split(','):
+              rec=json.loads((root/'manifests'/f'{aid}.json').read_text())
+              fs=[x for x in rec['files'] if x['path'].startswith('cash-models/')]
+              assert len(fs)==72,(aid,len(fs))
+              for f in fs:
+                  p=Path('prior-cash-models')/aid/f['path'];p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(a.verified_bytes(root,f))
+          PY
+          python -m py_compile scripts/research-mechanism-simulation-value.py
+      - name: Develop new condition-specific outcome stage, scenario mixtures and value-based race choice
+        run: |
+          export PERMANENT_DATA_ARCHIVE="$PWD/permanent/data-archive"
+          python -u scripts/research-mechanism-simulation-value.py
+          python - <<'PY'
+          import json,pathlib
+          p=pathlib.Path('all-race-72-research/sim/simulation-report.json')
+          r=json.loads(p.read_text())
+          assert r['feature_races']==35603 and r['rules_actually_tested']==r['base_ticket_policies']*20+84
+          assert not r['new_jra_or_d1_fetch'] and not r['production_modified']
+          for c in r['august_focus_qualifying_models']:
+              assert all(c['monthly'][k]['roi_pct']>100 for k in r['months'][7:])
+              assert c['august_onward']['roi_ex_max_keep_stake_pct']>100
+              assert c['minimum_stake_per_race_yen']==2000 and c['minimum_races_per_venue_day']==3
+          print('VERIFIED_SIMULATION_DEVELOPMENT',r['window_months'],r['rules_actually_tested'],r['focus_count'])
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mechanism-simulation-value-${{ matrix.window }}m
+          path: all-race-72-research/sim/
+          retention-days: 30
+  archive:
+    if: always()
+    needs: simulation
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: race-data-permanent-archive
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: research
+      - uses: actions/checkout@v4
+        with:
+          ref: archive/race-data
+          path: permanent
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: mechanism-simulation-value-*
+          path: output
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Permanently save new research only; verify exact bytes
+        run: |
+          pip install requests
+          python - <<'PY'
+          import importlib.util,json,pathlib,os
+          p=pathlib.Path('permanent/data-archive').resolve()
+          sp=importlib.util.spec_from_file_location('arc','research/scripts/restore-race-data-archive.py')
+          a=importlib.util.module_from_spec(sp);sp.loader.exec_module(a)
+          run=os.environ['GITHUB_RUN_ID'];rows=[]
+          for folder in sorted(pathlib.Path('output').glob('mechanism-simulation-value-*')):
+              files=[]
+              for f in sorted(folder.rglob('*')):
+                  if not f.is_file():continue
+                  b=f.read_bytes();entry={'path':str(f.relative_to(folder)),'category':a.category(folder.name,str(f)),**a.store(p,b)}
+                  assert a.verified_bytes(p,entry)==b
+                  files.append(entry)
+              a.dump(p/'research-manifests'/f'{run}-{folder.name}.json',{'run_id':run,'name':folder.name,'files':files})
+              rows.append({'name':folder.name,'files':len(files),'complete_report':(folder/'simulation-report.json').is_file()})
+          a.dump(p/'research-manifests'/f'{run}-index.json',{'run_id':run,'outputs':rows,'no_new_source_acquisition':True})
+          assert rows
+          print('NEW_RESEARCH_ARCHIVED',json.dumps(rows))
+          PY
+          cd permanent
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f data-archive/
+          git diff --cached --quiet || git commit -m "Archive mechanism simulation research outputs for run ${GITHUB_RUN_ID}"
+          git push origin HEAD:refs/heads/archive/race-data
+          test "$(git rev-parse HEAD)" = "$(git ls-remote origin refs/heads/archive/race-data | cut -f1)"
+          echo "NEW_RESEARCH_ARCHIVE_VERIFIED $(git rev-parse HEAD)"
