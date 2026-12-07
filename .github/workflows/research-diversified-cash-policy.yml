@@ -1,0 +1,107 @@
+name: Develop diversified whole-history forward cash portfolios
+on:
+  push:
+    branches: [research/class-strength-roi-20261206]
+    paths:
+      - 'scripts/research-diversified-cash-policy.py'
+      - '.github/workflows/research-diversified-cash-policy.yml'
+permissions:
+  contents: write
+  actions: read
+jobs:
+  portfolio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        window: [6,12,24,0]
+    env:
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+      DIV_WINDOW: ${{ matrix.window }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: 871eb51f5433701b09cd24019a87f608c68ed9d2
+          path: permanent
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Optimize forward diversified cash policies with exact stakes
+        run: |
+          pip install numpy scipy requests
+          python -m py_compile scripts/research-diversified-cash-policy.py
+          python -u scripts/research-diversified-cash-policy.py
+          python - <<'PY'
+          import json,pathlib
+          r=json.loads(pathlib.Path('diversified-cash/report.json').read_text())
+          assert r['races']==35603 and len(r['months'])==125 and r['full_history']
+          assert r['rules_actually_evaluated']==86016 and not r['production_modified']
+          assert r['qualifying']==len(r['shortlist'])
+          for x in r['shortlist']:
+              assert x['roi_pct']>100 and x['ex_max_roi_pct']>100
+              assert all(v>100 for v in x['annual'].values())
+              assert all(v['roi_pct']>100 for k,v in x['monthly'].items() if k not in r['partial_boundary_months'])
+          print('VERIFIED_DIVERSIFIED',r['window'],r['qualifying'])
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: diversified-cash-${{ matrix.window }}
+          path: diversified-cash/
+          retention-days: 30
+  archive:
+    if: always()
+    needs: portfolio
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    concurrency:
+      group: race-data-permanent-archive
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: research
+      - uses: actions/checkout@v4
+        with:
+          ref: archive/race-data
+          path: permanent
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: diversified-cash-*
+          path: output
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Permanently archive all new portfolio outcomes
+        run: |
+          pip install requests
+          python - <<'PY'
+          import importlib.util,json,pathlib,os
+          p=pathlib.Path('permanent/data-archive').resolve()
+          sp=importlib.util.spec_from_file_location('arc','research/scripts/restore-race-data-archive.py')
+          a=importlib.util.module_from_spec(sp);sp.loader.exec_module(a)
+          run=os.environ['GITHUB_RUN_ID'];rows=[]
+          for folder in sorted(pathlib.Path('output').glob('diversified-cash-*')):
+              files=[]
+              for f in sorted(folder.rglob('*')):
+                  if not f.is_file():continue
+                  b=f.read_bytes();entry={'path':str(f.relative_to(folder)),'category':a.category(folder.name,str(f)),**a.store(p,b)}
+                  assert a.verified_bytes(p,entry)==b
+                  files.append(entry)
+              a.dump(p/'research-manifests'/f'{run}-{folder.name}.json',{'run_id':run,'name':folder.name,'files':files})
+              rows.append({'name':folder.name,'files':len(files),'complete_report':(folder/'report.json').is_file()})
+          a.dump(p/'research-manifests'/f'{run}-index.json',{'run_id':run,'outputs':rows,'no_new_source_acquisition':True})
+          assert rows
+          print('DIVERSIFIED_ARCHIVED',json.dumps(rows))
+          PY
+          cd permanent
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f data-archive/
+          git diff --cached --quiet || git commit -m "Archive diversified cash development ${GITHUB_RUN_ID}"
+          git push origin HEAD:refs/heads/archive/race-data
+          test "$(git rev-parse HEAD)" = "$(git ls-remote origin refs/heads/archive/race-data | cut -f1)"
+          echo "DIVERSIFIED_ARCHIVE_VERIFIED $(git rev-parse HEAD)"
