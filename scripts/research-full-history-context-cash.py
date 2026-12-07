@@ -17,6 +17,7 @@ def load(name,path):
     m=importlib.util.module_from_spec(spec);sys.modules[name]=m;spec.loader.exec_module(m);return m
 mech=load('full_mech','scripts/research-mechanism-informed-cash.py')
 a=mech.a;d=a.d;m=a.m
+ORIGINAL_FEATURE_BUILD=d.build
 STAKE=2000
 WINDOW=int(os.environ['FULL_WINDOW'])
 NAMES=list(mech.NAMES)+list(d.features)
@@ -35,7 +36,7 @@ def combined(universe,days,meta):
     # Both original 72 and 55 mechanism features. Chronological date barrier
     # in both implementations. No retrospective current finishing position or odds.
     b=mech.build(universe,days,meta)
-    orig=d.build(universe,days,meta)
+    orig=ORIGINAL_FEATURE_BUILD(universe,days,meta)
     for k in (1,2,3,4):
         assert np.array_equal(b[k],orig[k]),('FEATURE_ALIGNMENT',k)
     return (np.concatenate([b[0],orig[0]],axis=2),)+b[1:]

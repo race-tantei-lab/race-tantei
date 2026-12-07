@@ -4,6 +4,7 @@ on:
     branches: [research/class-strength-roi-20261206]
     paths:
       - '.github/workflows/research-full-history-context-cash.yml'
+      - 'scripts/research-full-history-context-cash.py'
 permissions:
   contents: write
   actions: read
