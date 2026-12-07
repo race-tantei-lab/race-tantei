@@ -1,0 +1,79 @@
+name: Develop race-mechanism informed cash models
+on:
+  push:
+    branches: [research/class-strength-roi-20261206]
+    paths:
+      - '.github/workflows/research-mechanism-informed-cash.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  exact-cash-discovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        window: [6, 12, 24]
+        cap: [100, 500]
+    env:
+      OMP_NUM_THREADS: "4"
+      OPENBLAS_NUM_THREADS: "4"
+      APPROVED_EXCLUSION_79: "1"
+      CASH_WINDOW: ${{ matrix.window }}
+      CASH_TRAIN_CAP: ${{ matrix.cap }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: all-race-daily-reports-audit-and-results
+          run-id: 47648685510
+          github-token: ${{ github.token }}
+          path: resumed
+      - uses: actions/download-artifact@v4
+        with:
+          name: all-race-cash-recovery-manifest
+          run-id: 47632032367
+          github-token: ${{ github.token }}
+          path: recovery-base
+      - name: Restore verified cash and exact approved missing race IDs
+        run: |
+          cp -a resumed/recovered-cash .
+          cp -a resumed/recovery-base/targets-*.json recovery-base/
+          cp resumed/recovery-base/recovery-manifest.json recovery-base/
+          mkdir -p previous-discovery
+          cp resumed/all-race-72-research/{cash-sources.json.gz,cash-conflicts.json,official-urls.json} previous-discovery/
+      - name: Install existing research environment
+        run: |
+          pip install lightgbm==4.6.0 numpy pandas beautifulsoup4 scikit-learn requests
+          python -m py_compile scripts/research-all-races-72-discovery.py scripts/research-mechanism-informed-cash.py
+      - name: Develop mechanism-conditioned cash regressors, evaluate August onward
+        run: |
+          python -u scripts/research-mechanism-informed-cash.py
+          python - <<'PY'
+          import json,pathlib
+          p=pathlib.Path('all-race-72-research')
+          r=json.loads((p/'all-race-search.json').read_text())
+          assert r['model_search_completed'] and r['feature_races']==35603
+          assert r['august_onward_months']==['2026-08','2026-09','2026-10','2026-11','2026-12']
+          assert len(list((p/'cash-models').glob('*/*.txt')))==72
+          f=json.loads((p/'mechanism-feature-coverage.json').read_text())
+          assert not f['same_date_outcome_used'] and not f['current_final_odds_used'] and not f['current_finish_or_time_used']
+          assert len(f['mechanism_features'])==55
+          print('VERIFIED_MECHANISM_COVERAGE',f['runner_rows'],len(f['mechanism_features']))
+          for c in r['august_onward_qualifying_models']:
+              assert all(c['monthly'][k]['roi_pct']>100 for k in r['august_onward_months'])
+              assert c['august_onward']['roi_ex_max_keep_stake_pct']>100
+              assert c['minimum_purchased_races_per_venue_day']>=3 and c['minimum_stake_per_race_yen']>=2000
+          print('VERIFIED_MECHANISM_CASH_MODELS',r['window_months'],r['training_cap_multiple'],len(r['august_onward_qualifying_models']))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mechanism-cash-${{ matrix.window }}m-cap${{ matrix.cap }}
+          path: all-race-72-research/
+          retention-days: 30
