@@ -1,0 +1,102 @@
+{
+  "artifact_id": "15993441422",
+  "artifact_name": "baseline-and-adaptive-cash-audit",
+  "file_count": 10,
+  "files": [
+    {
+      "bytes": 46398,
+      "category": "research_results",
+      "objects": [
+        "objects/sha256/79/79ce92ccc8c77eeb845306268c881d9675a28bb9a522b45e120e65a163568016.0000.gz"
+      ],
+      "path": "all-race-search.json",
+      "sha256": "79ce92ccc8c77eeb845306268c881d9675a28bb9a522b45e120e65a163568016"
+    },
+    {
+      "bytes": 1866275,
+      "category": "source_data",
+      "objects": [
+        "objects/sha256/5e/5e9d5198c722f281d20850037b706f7d30025b9caaddf8e5bc9286b49dd17939.0000.gz"
+      ],
+      "path": "cash-sources.json.gz",
+      "sha256": "5e9d5198c722f281d20850037b706f7d30025b9caaddf8e5bc9286b49dd17939"
+    },
+    {
+      "bytes": 2,
+      "category": "source_data",
+      "objects": [
+        "objects/sha256/4f/4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945.0000.gz"
+      ],
+      "path": "cash-conflicts.json",
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "bytes": 16262,
+      "category": "inventory_and_quality",
+      "objects": [
+        "objects/sha256/bb/bbff9d3184028db1bc1cc6ec46e19789c37b6942b108ef998f286e95cfe59bbe.0000.gz"
+      ],
+      "path": "data-completeness-gate.json",
+      "sha256": "bbff9d3184028db1bc1cc6ec46e19789c37b6942b108ef998f286e95cfe59bbe"
+    },
+    {
+      "bytes": 1566,
+      "category": "inventory_and_quality",
+      "objects": [
+        "objects/sha256/9c/9cfdb0bda7739534b93b2a2b02c2254a4b10890182f827b36a103737cc8ea841.0000.gz"
+      ],
+      "path": "feature-coverage.json",
+      "sha256": "9cfdb0bda7739534b93b2a2b02c2254a4b10890182f827b36a103737cc8ea841"
+    },
+    {
+      "bytes": 995,
+      "category": "inventory_and_quality",
+      "objects": [
+        "objects/sha256/70/7000f4fc4ea3b69b8eb7b72149f937922bf61cbdb96139b750d398e2c89fa5b8.0000.gz"
+      ],
+      "path": "inventory.json",
+      "sha256": "7000f4fc4ea3b69b8eb7b72149f937922bf61cbdb96139b750d398e2c89fa5b8"
+    },
+    {
+      "bytes": 1739,
+      "category": "research_results",
+      "objects": [
+        "objects/sha256/ee/ee4e6c406700874f40c8570a220cccfc1ceaa4cc741de1f8dcf1ea5a83e58553.0000.gz"
+      ],
+      "path": "largest-stored-payouts.json",
+      "sha256": "ee4e6c406700874f40c8570a220cccfc1ceaa4cc741de1f8dcf1ea5a83e58553"
+    },
+    {
+      "bytes": 3398225,
+      "category": "source_data",
+      "objects": [
+        "objects/sha256/34/3488c3a4d7ed80de56ab95cb032089f2c40d0e466f8a4adc192d4b407af4df08.0000.gz"
+      ],
+      "path": "official-urls.json",
+      "sha256": "3488c3a4d7ed80de56ab95cb032089f2c40d0e466f8a4adc192d4b407af4df08"
+    },
+    {
+      "bytes": 25173,
+      "category": "research_results",
+      "objects": [
+        "objects/sha256/77/77ad2bca08f9da09242d15022beaed9ac6368059921dd5934d4922883493a8e9.0000.gz"
+      ],
+      "path": "production-baseline-audit.json",
+      "sha256": "77ad2bca08f9da09242d15022beaed9ac6368059921dd5934d4922883493a8e9"
+    },
+    {
+      "bytes": 1179,
+      "category": "research_results",
+      "objects": [
+        "objects/sha256/9e/9eecc2c006352c1227af5c948c58e647d6ec9cef01ccc5a323b92dd99070e410.0000.gz"
+      ],
+      "path": "production-baseline-cash-differences.json",
+      "sha256": "9eecc2c006352c1227af5c948c58e647d6ec9cef01ccc5a323b92dd99070e410"
+    }
+  ],
+  "original_zip_bytes": 2160959,
+  "original_zip_sha256": "53e264def8f4d5dab89d7a86d8ae88ab7e756a606911caee56832214c48c1f76",
+  "run_id": 47660836592,
+  "skipped_files": [],
+  "source_expiry": "2027-01-05T14:39:39Z"
+}

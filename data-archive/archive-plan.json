@@ -1,0 +1,186 @@
+{
+  "schema_version": 1,
+  "as_of": "2026-12-07",
+  "archive_branch": "archive/race-data",
+  "required_artifacts": [
+    {
+      "run_id": 47632032367,
+      "id": 15982500136,
+      "name": "all-race-cash-recovered-2016"
+    },
+    {
+      "run_id": 47632032367,
+      "id": 15982306278,
+      "name": "all-race-72-recovered-discovery-results"
+    },
+    {
+      "run_id": 47632032367,
+      "id": 15981753034,
+      "name": "all-race-cash-recovered-2017"
+    },
+    {
+      "run_id": 47632032367,
+      "id": 15981507373,
+      "name": "all-race-cash-recovered-2020"
+    },
+    {
+      "run_id": 47632032367,
+      "id": 15981330628,
+      "name": "all-race-cash-recovered-2023"
+    },
+    {
+      "run_id": 47632032367,
+      "id": 15981269480,
+      "name": "all-race-cash-recovered-2019"
+    },
+    {
+      "run_id": 47632032367,
+      "id": 15980859941,
+      "name": "all-race-cash-recovered-2018"
+    },
+    {
+      "run_id": 47632032367,
+      "id": 15980827964,
+      "name": "all-race-cash-recovered-2021"
+    },
+    {
+      "run_id": 47632032367,
+      "id": 15980801732,
+      "name": "all-race-cash-recovered-2022"
+    },
+    {
+      "run_id": 47632032367,
+      "id": 15980247768,
+      "name": "all-race-cash-recovered-2025"
+    },
+    {
+      "run_id": 47632032367,
+      "id": 15980143217,
+      "name": "all-race-cash-recovered-2026"
+    },
+    {
+      "run_id": 47632032367,
+      "id": 15979919841,
+      "name": "all-race-cash-recovered-2024"
+    },
+    {
+      "run_id": 47632032367,
+      "id": 15979818712,
+      "name": "all-race-cash-recovery-manifest"
+    },
+    {
+      "run_id": 47636985357,
+      "id": 15982283525,
+      "name": "all-race-auto-continuation-audit-and-model-results"
+    },
+    {
+      "run_id": 47648685510,
+      "id": 15987801837,
+      "name": "all-race-daily-reports-audit-and-results"
+    },
+    {
+      "run_id": 47650384248,
+      "id": 15987689239,
+      "name": "exact-cash-model-search-35603-races"
+    },
+    {
+      "run_id": 47653041481,
+      "id": 15989840028,
+      "name": "constrained-exact-cash-model-search-35603-races"
+    },
+    {
+      "run_id": 47656469136,
+      "id": 15990546814,
+      "name": "four-model-annual-monthly-roi"
+    },
+    {
+      "run_id": 47658978652,
+      "id": 15991931651,
+      "name": "monthly-stable-exact-cash-models"
+    },
+    {
+      "run_id": 47660836592,
+      "id": 15993441422,
+      "name": "baseline-and-adaptive-cash-audit"
+    },
+    {
+      "run_id": 47662436242,
+      "id": 15994060929,
+      "name": "learned-cash-24m-cap200"
+    },
+    {
+      "run_id": 47662436242,
+      "id": 15993856060,
+      "name": "learned-cash-12m-cap1000"
+    },
+    {
+      "run_id": 47662436242,
+      "id": 15993682183,
+      "name": "learned-cash-12m-cap200"
+    },
+    {
+      "run_id": 47662436242,
+      "id": 15993664331,
+      "name": "learned-cash-24m-cap1000"
+    },
+    {
+      "run_id": 47662436242,
+      "id": 15993073727,
+      "name": "learned-cash-6m-cap1000"
+    },
+    {
+      "run_id": 47662436242,
+      "id": 15992857909,
+      "name": "learned-cash-6m-cap200"
+    },
+    {
+      "run_id": 47728777345,
+      "id": 16021455706,
+      "name": "cash-model-ensemble-development"
+    },
+    {
+      "run_id": 47742353331,
+      "id": 16027356664,
+      "name": "mechanism-cash-24m-cap100"
+    },
+    {
+      "run_id": 47742353331,
+      "id": 16027137077,
+      "name": "mechanism-cash-12m-cap500"
+    },
+    {
+      "run_id": 47742353331,
+      "id": 16027103674,
+      "name": "mechanism-cash-24m-cap500"
+    },
+    {
+      "run_id": 47742353331,
+      "id": 16026882113,
+      "name": "mechanism-cash-12m-cap100"
+    },
+    {
+      "run_id": 47742353331,
+      "id": 16026757561,
+      "name": "mechanism-cash-6m-cap100"
+    },
+    {
+      "run_id": 47742353331,
+      "id": 16026732245,
+      "name": "mechanism-cash-6m-cap500"
+    }
+  ],
+  "known_counts": {
+    "actual_races": 35682,
+    "runner_rows": 493719,
+    "complete_cash_races": 35603,
+    "approved_missing_cash_races": 79,
+    "original_archived_bet_races": 14410,
+    "learned_model_files": 432,
+    "mechanism_model_files": 432
+  },
+  "canonical_artifacts": {
+    "historical_recovery_manifest": 15979818712,
+    "official_recovered_data": 15987801837,
+    "latest_cash_sources": 16027356664
+  }
+}

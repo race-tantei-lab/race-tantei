@@ -1,0 +1,49 @@
+{
+  "all_repo_artifacts_catalogued": 358,
+  "all_required_saved": true,
+  "archive_branch": "archive/race-data",
+  "blocked": [],
+  "canonical_artifacts": {
+    "historical_recovery_manifest": 15979818712,
+    "latest_cash_sources": 16027356664,
+    "official_recovered_data": 15987801837
+  },
+  "categories": {
+    "derived": 1,
+    "inventory_and_quality": 99,
+    "models": 864,
+    "recovery": 109,
+    "research_results": 167,
+    "source_data": 85
+  },
+  "created_utc": "2026-12-07T12:57:28.331665+00:00",
+  "earlier_official_artifacts_archived": 21,
+  "files": 1325,
+  "git_tracked_categories": {
+    "analysis-results": 216,
+    "config": 10,
+    "data": 122,
+    "models": 4,
+    "src": 13
+  },
+  "git_tracked_files": 365,
+  "integrity_verified": true,
+  "known_counts": {
+    "actual_races": 35682,
+    "approved_missing_cash_races": 79,
+    "complete_cash_races": 35603,
+    "learned_model_files": 432,
+    "mechanism_model_files": 432,
+    "original_archived_bet_races": 14410,
+    "runner_rows": 493719
+  },
+  "manifests": 54,
+  "no_new_jra_or_d1_fetch": true,
+  "original_bytes": 624462552,
+  "production_modified": false,
+  "required_archived": 33,
+  "required_artifacts": 33,
+  "required_skipped_files": [],
+  "scope_limitation": "Known December research artifacts + earlier independent official caches; other artifacts are catalogued, not necessarily archived.",
+  "unique_file_objects": 1156
+}

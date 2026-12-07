@@ -1,0 +1,732 @@
+{
+  "artifact_id": "15993073727",
+  "artifact_name": "learned-cash-6m-cap1000",
+  "file_count": 80,
+  "files": [
+    {
+      "bytes": 19705,
+      "category": "research_results",
+      "objects": [
+        "objects/sha256/8b/8b6eebb8b17dc9b1eef2fee1261429e16dd37781d78ecdddb72a67d109708c54.0000.gz"
+      ],
+      "path": "all-race-search.json",
+      "sha256": "8b6eebb8b17dc9b1eef2fee1261429e16dd37781d78ecdddb72a67d109708c54"
+    },
+    {
+      "bytes": 2,
+      "category": "source_data",
+      "objects": [
+        "objects/sha256/4f/4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945.0000.gz"
+      ],
+      "path": "cash-conflicts.json",
+      "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "bytes": 273498,
+      "category": "models",
+      "objects": [
+        "objects/sha256/b6/b679799d3612cfecd989b2a0f1f96af2636272485064674a230c318a9ef224b7.0000.gz"
+      ],
+      "path": "cash-models/2026-01/market-0.txt",
+      "sha256": "b679799d3612cfecd989b2a0f1f96af2636272485064674a230c318a9ef224b7"
+    },
+    {
+      "bytes": 326324,
+      "category": "models",
+      "objects": [
+        "objects/sha256/28/28e7732963d3357dd61a72b22120f98ce8ee8a6f98100f1293554adbb9b53d2e.0000.gz"
+      ],
+      "path": "cash-models/2026-01/market-1.txt",
+      "sha256": "28e7732963d3357dd61a72b22120f98ce8ee8a6f98100f1293554adbb9b53d2e"
+    },
+    {
+      "bytes": 325081,
+      "category": "models",
+      "objects": [
+        "objects/sha256/c5/c58b367f3838d1f0b920a69cfc9fc848ea2b63cce83e2599ae72c40005c387af.0000.gz"
+      ],
+      "path": "cash-models/2026-01/market-2.txt",
+      "sha256": "c58b367f3838d1f0b920a69cfc9fc848ea2b63cce83e2599ae72c40005c387af"
+    },
+    {
+      "bytes": 325985,
+      "category": "models",
+      "objects": [
+        "objects/sha256/dc/dc68247895de9807e35414b1b4476231c9ececab16206f9991db234ac28d426b.0000.gz"
+      ],
+      "path": "cash-models/2026-01/market-3.txt",
+      "sha256": "dc68247895de9807e35414b1b4476231c9ececab16206f9991db234ac28d426b"
+    },
+    {
+      "bytes": 301220,
+      "category": "models",
+      "objects": [
+        "objects/sha256/a5/a5c3c17f30f93b2b7fe229d1281b909a39de215c5f718c111e05aefd1c1a715e.0000.gz"
+      ],
+      "path": "cash-models/2026-01/market-4.txt",
+      "sha256": "a5c3c17f30f93b2b7fe229d1281b909a39de215c5f718c111e05aefd1c1a715e"
+    },
+    {
+      "bytes": 310884,
+      "category": "models",
+      "objects": [
+        "objects/sha256/7c/7c287464f44879aee0421dddff65acfe444133461593c9baa8f1205993a7d2f1.0000.gz"
+      ],
+      "path": "cash-models/2026-01/market-5.txt",
+      "sha256": "7c287464f44879aee0421dddff65acfe444133461593c9baa8f1205993a7d2f1"
+    },
+    {
+      "bytes": 273933,
+      "category": "models",
+      "objects": [
+        "objects/sha256/f5/f5e3e2c08b26b0d6c7fb20fc38f59ed832be0ce79dfb7c54d565cfbedeffe03a.0000.gz"
+      ],
+      "path": "cash-models/2026-02/market-0.txt",
+      "sha256": "f5e3e2c08b26b0d6c7fb20fc38f59ed832be0ce79dfb7c54d565cfbedeffe03a"
+    },
+    {
+      "bytes": 326585,
+      "category": "models",
+      "objects": [
+        "objects/sha256/71/7101a75392dad4a29976796ba9e58cc0c8c9ffbdaa9d5c082665c20144434949.0000.gz"
+      ],
+      "path": "cash-models/2026-02/market-1.txt",
+      "sha256": "7101a75392dad4a29976796ba9e58cc0c8c9ffbdaa9d5c082665c20144434949"
+    },
+    {
+      "bytes": 325304,
+      "category": "models",
+      "objects": [
+        "objects/sha256/d1/d1fd9077404cbbfbc97ce430a7f3bd1495ac682dcd014d47d5eb1c2d506e493e.0000.gz"
+      ],
+      "path": "cash-models/2026-02/market-2.txt",
+      "sha256": "d1fd9077404cbbfbc97ce430a7f3bd1495ac682dcd014d47d5eb1c2d506e493e"
+    },
+    {
+      "bytes": 326307,
+      "category": "models",
+      "objects": [
+        "objects/sha256/ae/ae4990408c7a91230985502c4022609dbe160039a6a1d85ba022b8d3d171fe08.0000.gz"
+      ],
+      "path": "cash-models/2026-02/market-3.txt",
+      "sha256": "ae4990408c7a91230985502c4022609dbe160039a6a1d85ba022b8d3d171fe08"
+    },
+    {
+      "bytes": 300737,
+      "category": "models",
+      "objects": [
+        "objects/sha256/05/05a06a0b6023470799cd524100bf53e0e7f9c858af3b7d476a05ee35f2dc3f17.0000.gz"
+      ],
+      "path": "cash-models/2026-02/market-4.txt",
+      "sha256": "05a06a0b6023470799cd524100bf53e0e7f9c858af3b7d476a05ee35f2dc3f17"
+    },
+    {
+      "bytes": 310901,
+      "category": "models",
+      "objects": [
+        "objects/sha256/64/64f8e6ae5dce1eddc85920310652fad3e45a2d0a163296a155acff3b58951197.0000.gz"
+      ],
+      "path": "cash-models/2026-02/market-5.txt",
+      "sha256": "64f8e6ae5dce1eddc85920310652fad3e45a2d0a163296a155acff3b58951197"
+    },
+    {
+      "bytes": 273861,
+      "category": "models",
+      "objects": [
+        "objects/sha256/ac/acfcc568c7ae18aa94f2e56fca8dbedd0519d1c2b4f810514f8dbe67bee0589d.0000.gz"
+      ],
+      "path": "cash-models/2026-03/market-0.txt",
+      "sha256": "acfcc568c7ae18aa94f2e56fca8dbedd0519d1c2b4f810514f8dbe67bee0589d"
+    },
+    {
+      "bytes": 326498,
+      "category": "models",
+      "objects": [
+        "objects/sha256/55/55f6d32c6f15949601871754c710bd850f629318716d65452b98572658d873d9.0000.gz"
+      ],
+      "path": "cash-models/2026-03/market-1.txt",
+      "sha256": "55f6d32c6f15949601871754c710bd850f629318716d65452b98572658d873d9"
+    },
+    {
+      "bytes": 325416,
+      "category": "models",
+      "objects": [
+        "objects/sha256/e4/e47a07c3a6aabfd76e78939c9d3e6a86abea6287d2d2cf2bb762eb5835f9f4fb.0000.gz"
+      ],
+      "path": "cash-models/2026-03/market-2.txt",
+      "sha256": "e47a07c3a6aabfd76e78939c9d3e6a86abea6287d2d2cf2bb762eb5835f9f4fb"
+    },
+    {
+      "bytes": 326310,
+      "category": "models",
+      "objects": [
+        "objects/sha256/dd/dd825478ddfa0cc4d3e171e309fa789dfccc390593cdea4e2f044da0e83891a3.0000.gz"
+      ],
+      "path": "cash-models/2026-03/market-3.txt",
+      "sha256": "dd825478ddfa0cc4d3e171e309fa789dfccc390593cdea4e2f044da0e83891a3"
+    },
+    {
+      "bytes": 301189,
+      "category": "models",
+      "objects": [
+        "objects/sha256/3a/3ab9883b9525be396ab12c0d72cdaa3f3eadfcac46aa9cb13f915d3deaa8a490.0000.gz"
+      ],
+      "path": "cash-models/2026-03/market-4.txt",
+      "sha256": "3ab9883b9525be396ab12c0d72cdaa3f3eadfcac46aa9cb13f915d3deaa8a490"
+    },
+    {
+      "bytes": 311330,
+      "category": "models",
+      "objects": [
+        "objects/sha256/f9/f93829595d9e03db3558ac4f8fb1b1ffb8c386c388c02e83f54ea27c1be1bc31.0000.gz"
+      ],
+      "path": "cash-models/2026-03/market-5.txt",
+      "sha256": "f93829595d9e03db3558ac4f8fb1b1ffb8c386c388c02e83f54ea27c1be1bc31"
+    },
+    {
+      "bytes": 273769,
+      "category": "models",
+      "objects": [
+        "objects/sha256/71/71d4a88e869ae9fddd17f3962fd49513a8b33e49c4e1aa860994cb5a7b546799.0000.gz"
+      ],
+      "path": "cash-models/2026-04/market-0.txt",
+      "sha256": "71d4a88e869ae9fddd17f3962fd49513a8b33e49c4e1aa860994cb5a7b546799"
+    },
+    {
+      "bytes": 326286,
+      "category": "models",
+      "objects": [
+        "objects/sha256/b2/b25e4c4ae2ee6b36e4de1f409f3f051521682ea4d8eb3c8fea15006296c9cbd1.0000.gz"
+      ],
+      "path": "cash-models/2026-04/market-1.txt",
+      "sha256": "b25e4c4ae2ee6b36e4de1f409f3f051521682ea4d8eb3c8fea15006296c9cbd1"
+    },
+    {
+      "bytes": 325319,
+      "category": "models",
+      "objects": [
+        "objects/sha256/a8/a85ac91e016ddd8d88558671afe50af72839970679aaac1838cbb267443c18b9.0000.gz"
+      ],
+      "path": "cash-models/2026-04/market-2.txt",
+      "sha256": "a85ac91e016ddd8d88558671afe50af72839970679aaac1838cbb267443c18b9"
+    },
+    {
+      "bytes": 326291,
+      "category": "models",
+      "objects": [
+        "objects/sha256/8d/8d0ec3ab8c7d9b79f3cf88b0d368b946d77e76373aee9c0951ef322f6172a318.0000.gz"
+      ],
+      "path": "cash-models/2026-04/market-3.txt",
+      "sha256": "8d0ec3ab8c7d9b79f3cf88b0d368b946d77e76373aee9c0951ef322f6172a318"
+    },
+    {
+      "bytes": 301397,
+      "category": "models",
+      "objects": [
+        "objects/sha256/10/104ef9274383ace7f500b58bbc559cf67c960533376fdbf3aa26b6f412afb774.0000.gz"
+      ],
+      "path": "cash-models/2026-04/market-4.txt",
+      "sha256": "104ef9274383ace7f500b58bbc559cf67c960533376fdbf3aa26b6f412afb774"
+    },
+    {
+      "bytes": 311174,
+      "category": "models",
+      "objects": [
+        "objects/sha256/af/af2421884df09a883df3cff1324b93f9553a4fd39f11ac5b53007f8d9c23a8f3.0000.gz"
+      ],
+      "path": "cash-models/2026-04/market-5.txt",
+      "sha256": "af2421884df09a883df3cff1324b93f9553a4fd39f11ac5b53007f8d9c23a8f3"
+    },
+    {
+      "bytes": 273384,
+      "category": "models",
+      "objects": [
+        "objects/sha256/64/64d7dc335aaa230875181760467ec02b404be8ad92d956ecd62997c0245a638d.0000.gz"
+      ],
+      "path": "cash-models/2026-05/market-0.txt",
+      "sha256": "64d7dc335aaa230875181760467ec02b404be8ad92d956ecd62997c0245a638d"
+    },
+    {
+      "bytes": 326138,
+      "category": "models",
+      "objects": [
+        "objects/sha256/da/da8f347446beb5488d492d806baeeae4db1b0c8505d8e3a3cedbd0b516a3384b.0000.gz"
+      ],
+      "path": "cash-models/2026-05/market-1.txt",
+      "sha256": "da8f347446beb5488d492d806baeeae4db1b0c8505d8e3a3cedbd0b516a3384b"
+    },
+    {
+      "bytes": 325270,
+      "category": "models",
+      "objects": [
+        "objects/sha256/19/19bd6cb0d0f2b33bd66123cc8b6fc41a4d2d4ce357938d93d7acf7b27a99a235.0000.gz"
+      ],
+      "path": "cash-models/2026-05/market-2.txt",
+      "sha256": "19bd6cb0d0f2b33bd66123cc8b6fc41a4d2d4ce357938d93d7acf7b27a99a235"
+    },
+    {
+      "bytes": 326367,
+      "category": "models",
+      "objects": [
+        "objects/sha256/e4/e44ebc907c0ad49097f0e39c40a771883e951a54a71751c5159da8f8c27008ed.0000.gz"
+      ],
+      "path": "cash-models/2026-05/market-3.txt",
+      "sha256": "e44ebc907c0ad49097f0e39c40a771883e951a54a71751c5159da8f8c27008ed"
+    },
+    {
+      "bytes": 301258,
+      "category": "models",
+      "objects": [
+        "objects/sha256/4b/4b734936505b89d3de71e42d3d43dda286ba33c757b737ffa76e1d043e288bef.0000.gz"
+      ],
+      "path": "cash-models/2026-05/market-4.txt",
+      "sha256": "4b734936505b89d3de71e42d3d43dda286ba33c757b737ffa76e1d043e288bef"
+    },
+    {
+      "bytes": 310842,
+      "category": "models",
+      "objects": [
+        "objects/sha256/15/155a331275b5de3b19cf612c9d4cb0c9c195a9ce14a5b038f5180f79b73eb9a1.0000.gz"
+      ],
+      "path": "cash-models/2026-05/market-5.txt",
+      "sha256": "155a331275b5de3b19cf612c9d4cb0c9c195a9ce14a5b038f5180f79b73eb9a1"
+    },
+    {
+      "bytes": 273494,
+      "category": "models",
+      "objects": [
+        "objects/sha256/5a/5a05a98e5f99ca38e6b733848858bf4e4e9b3f7ab515bdd9f391f18fc55f6541.0000.gz"
+      ],
+      "path": "cash-models/2026-06/market-0.txt",
+      "sha256": "5a05a98e5f99ca38e6b733848858bf4e4e9b3f7ab515bdd9f391f18fc55f6541"
+    },
+    {
+      "bytes": 326282,
+      "category": "models",
+      "objects": [
+        "objects/sha256/5d/5d52033643f9d6531d3f60bed2b7dd3e9bbf2d45535e46de3fed4b7214f43d38.0000.gz"
+      ],
+      "path": "cash-models/2026-06/market-1.txt",
+      "sha256": "5d52033643f9d6531d3f60bed2b7dd3e9bbf2d45535e46de3fed4b7214f43d38"
+    },
+    {
+      "bytes": 325252,
+      "category": "models",
+      "objects": [
+        "objects/sha256/da/da0a9eeae1d05a73633c187616fa8d1abdb713d61ab411f6dbf0b242e64bcbe7.0000.gz"
+      ],
+      "path": "cash-models/2026-06/market-2.txt",
+      "sha256": "da0a9eeae1d05a73633c187616fa8d1abdb713d61ab411f6dbf0b242e64bcbe7"
+    },
+    {
+      "bytes": 326447,
+      "category": "models",
+      "objects": [
+        "objects/sha256/94/941d5afd3dccae438dc90449e3ed73477d9535750232cee404b824bb82e33208.0000.gz"
+      ],
+      "path": "cash-models/2026-06/market-3.txt",
+      "sha256": "941d5afd3dccae438dc90449e3ed73477d9535750232cee404b824bb82e33208"
+    },
+    {
+      "bytes": 301333,
+      "category": "models",
+      "objects": [
+        "objects/sha256/a0/a06dc807f06d44fd237f5f1bd1f6c9c8b97a5da188d152a9a5de3f71fb9b7c55.0000.gz"
+      ],
+      "path": "cash-models/2026-06/market-4.txt",
+      "sha256": "a06dc807f06d44fd237f5f1bd1f6c9c8b97a5da188d152a9a5de3f71fb9b7c55"
+    },
+    {
+      "bytes": 311055,
+      "category": "models",
+      "objects": [
+        "objects/sha256/01/017a32777aa15df42f4a0b150472b057929e62545703cba7dbcbf559dffa6eb1.0000.gz"
+      ],
+      "path": "cash-models/2026-06/market-5.txt",
+      "sha256": "017a32777aa15df42f4a0b150472b057929e62545703cba7dbcbf559dffa6eb1"
+    },
+    {
+      "bytes": 273652,
+      "category": "models",
+      "objects": [
+        "objects/sha256/c7/c7be1637ed7c3223f94b5d0a90d8a3557a44eb6ab1b566cbab16a4e126e36ce7.0000.gz"
+      ],
+      "path": "cash-models/2026-07/market-0.txt",
+      "sha256": "c7be1637ed7c3223f94b5d0a90d8a3557a44eb6ab1b566cbab16a4e126e36ce7"
+    },
+    {
+      "bytes": 325916,
+      "category": "models",
+      "objects": [
+        "objects/sha256/40/407b17bc06a206af083047cbe01123ebaf69fd609aefe45c18e2eb9d4b079e28.0000.gz"
+      ],
+      "path": "cash-models/2026-07/market-1.txt",
+      "sha256": "407b17bc06a206af083047cbe01123ebaf69fd609aefe45c18e2eb9d4b079e28"
+    },
+    {
+      "bytes": 325251,
+      "category": "models",
+      "objects": [
+        "objects/sha256/aa/aad440c9af6824e4994f48c7214a48a725bc2583653b4d240a710b8190733486.0000.gz"
+      ],
+      "path": "cash-models/2026-07/market-2.txt",
+      "sha256": "aad440c9af6824e4994f48c7214a48a725bc2583653b4d240a710b8190733486"
+    },
+    {
+      "bytes": 326633,
+      "category": "models",
+      "objects": [
+        "objects/sha256/69/6968fa9fe9ce32029e70cd6a6ce426867b4a3a756e2f74a836998a5e6b3e60fe.0000.gz"
+      ],
+      "path": "cash-models/2026-07/market-3.txt",
+      "sha256": "6968fa9fe9ce32029e70cd6a6ce426867b4a3a756e2f74a836998a5e6b3e60fe"
+    },
+    {
+      "bytes": 300790,
+      "category": "models",
+      "objects": [
+        "objects/sha256/b8/b8aeeea2a23640a443bdceb225e9f175952eda0ea91905c6e25ffb1eb2bd6123.0000.gz"
+      ],
+      "path": "cash-models/2026-07/market-4.txt",
+      "sha256": "b8aeeea2a23640a443bdceb225e9f175952eda0ea91905c6e25ffb1eb2bd6123"
+    },
+    {
+      "bytes": 310730,
+      "category": "models",
+      "objects": [
+        "objects/sha256/3d/3d70c7bc0d035e8f4aa40548f667bc45d0936cf37adc24936813b71906dc66d4.0000.gz"
+      ],
+      "path": "cash-models/2026-07/market-5.txt",
+      "sha256": "3d70c7bc0d035e8f4aa40548f667bc45d0936cf37adc24936813b71906dc66d4"
+    },
+    {
+      "bytes": 272864,
+      "category": "models",
+      "objects": [
+        "objects/sha256/89/89847c625b9faa164e892dcebc808a81dcfb1b408862efa72be9d6369f1b80c6.0000.gz"
+      ],
+      "path": "cash-models/2026-08/market-0.txt",
+      "sha256": "89847c625b9faa164e892dcebc808a81dcfb1b408862efa72be9d6369f1b80c6"
+    },
+    {
+      "bytes": 326032,
+      "category": "models",
+      "objects": [
+        "objects/sha256/36/369e3d60b661c404bf6480f60f2c3821d01927309aa56bf87842bff13066e1d2.0000.gz"
+      ],
+      "path": "cash-models/2026-08/market-1.txt",
+      "sha256": "369e3d60b661c404bf6480f60f2c3821d01927309aa56bf87842bff13066e1d2"
+    },
+    {
+      "bytes": 324918,
+      "category": "models",
+      "objects": [
+        "objects/sha256/55/55b9867c6e039ed8a005c70a4a426968976358905fccd18824d99a8337f84517.0000.gz"
+      ],
+      "path": "cash-models/2026-08/market-2.txt",
+      "sha256": "55b9867c6e039ed8a005c70a4a426968976358905fccd18824d99a8337f84517"
+    },
+    {
+      "bytes": 326404,
+      "category": "models",
+      "objects": [
+        "objects/sha256/fb/fb0b1599e3f471492e166f1216edc4592c27b6c73edecce4c126029c186c7d58.0000.gz"
+      ],
+      "path": "cash-models/2026-08/market-3.txt",
+      "sha256": "fb0b1599e3f471492e166f1216edc4592c27b6c73edecce4c126029c186c7d58"
+    },
+    {
+      "bytes": 300745,
+      "category": "models",
+      "objects": [
+        "objects/sha256/cd/cd3c72cdb9b3c43c18b16e2fb91b48611b9e9df47d766ee70fb38c840916d5b3.0000.gz"
+      ],
+      "path": "cash-models/2026-08/market-4.txt",
+      "sha256": "cd3c72cdb9b3c43c18b16e2fb91b48611b9e9df47d766ee70fb38c840916d5b3"
+    },
+    {
+      "bytes": 310438,
+      "category": "models",
+      "objects": [
+        "objects/sha256/9a/9ae48f3f2da4aba0569a8d736b3a7815bc8477fe7434d5d5b18ec6948975936d.0000.gz"
+      ],
+      "path": "cash-models/2026-08/market-5.txt",
+      "sha256": "9ae48f3f2da4aba0569a8d736b3a7815bc8477fe7434d5d5b18ec6948975936d"
+    },
+    {
+      "bytes": 273119,
+      "category": "models",
+      "objects": [
+        "objects/sha256/56/56f478360b04b094ba79a3d0052337d7453e29a357979929a1484b745c973a39.0000.gz"
+      ],
+      "path": "cash-models/2026-09/market-0.txt",
+      "sha256": "56f478360b04b094ba79a3d0052337d7453e29a357979929a1484b745c973a39"
+    },
+    {
+      "bytes": 326262,
+      "category": "models",
+      "objects": [
+        "objects/sha256/8b/8b96f80d16d0673d5d2abb01b54f2ece92c8b476d56196a6387ea96dd1f791b1.0000.gz"
+      ],
+      "path": "cash-models/2026-09/market-1.txt",
+      "sha256": "8b96f80d16d0673d5d2abb01b54f2ece92c8b476d56196a6387ea96dd1f791b1"
+    },
+    {
+      "bytes": 324985,
+      "category": "models",
+      "objects": [
+        "objects/sha256/7d/7d3a09034804a0d30ff8bcd4eedc362cd5daa6fa1780f5271061e9417fb547cc.0000.gz"
+      ],
+      "path": "cash-models/2026-09/market-2.txt",
+      "sha256": "7d3a09034804a0d30ff8bcd4eedc362cd5daa6fa1780f5271061e9417fb547cc"
+    },
+    {
+      "bytes": 326176,
+      "category": "models",
+      "objects": [
+        "objects/sha256/e8/e8ba8e4c9920711499a7cbbc297ad5ac3af446982c0c92d93cafdc7fb9d6b9dc.0000.gz"
+      ],
+      "path": "cash-models/2026-09/market-3.txt",
+      "sha256": "e8ba8e4c9920711499a7cbbc297ad5ac3af446982c0c92d93cafdc7fb9d6b9dc"
+    },
+    {
+      "bytes": 300920,
+      "category": "models",
+      "objects": [
+        "objects/sha256/7e/7e3acf50839e4aeda58d153afc90d07551c1c348751042cac436e6f03a4600a4.0000.gz"
+      ],
+      "path": "cash-models/2026-09/market-4.txt",
+      "sha256": "7e3acf50839e4aeda58d153afc90d07551c1c348751042cac436e6f03a4600a4"
+    },
+    {
+      "bytes": 310856,
+      "category": "models",
+      "objects": [
+        "objects/sha256/6f/6f87a1f99dd12efc97fd28bfacd99275993d3f5bb946f5166c6580eeb2252bd8.0000.gz"
+      ],
+      "path": "cash-models/2026-09/market-5.txt",
+      "sha256": "6f87a1f99dd12efc97fd28bfacd99275993d3f5bb946f5166c6580eeb2252bd8"
+    },
+    {
+      "bytes": 273287,
+      "category": "models",
+      "objects": [
+        "objects/sha256/7f/7f3dc822670fa7e7b56ab14787ef4b0640a94475e936268501fb42d03076577f.0000.gz"
+      ],
+      "path": "cash-models/2026-10/market-0.txt",
+      "sha256": "7f3dc822670fa7e7b56ab14787ef4b0640a94475e936268501fb42d03076577f"
+    },
+    {
+      "bytes": 326116,
+      "category": "models",
+      "objects": [
+        "objects/sha256/eb/ebe603a2216c9a0b7f978460fc5e83c72fec51829ae18f5c21ffdcb152b0ec96.0000.gz"
+      ],
+      "path": "cash-models/2026-10/market-1.txt",
+      "sha256": "ebe603a2216c9a0b7f978460fc5e83c72fec51829ae18f5c21ffdcb152b0ec96"
+    },
+    {
+      "bytes": 324971,
+      "category": "models",
+      "objects": [
+        "objects/sha256/ad/ad91b9ce1cd701f094409adeb3aeae716136aa21cf1d795ed0e7df85c341d6b4.0000.gz"
+      ],
+      "path": "cash-models/2026-10/market-2.txt",
+      "sha256": "ad91b9ce1cd701f094409adeb3aeae716136aa21cf1d795ed0e7df85c341d6b4"
+    },
+    {
+      "bytes": 326557,
+      "category": "models",
+      "objects": [
+        "objects/sha256/54/548ecdb8f2d0e132ae774c1065b55e122dfcba45d85abccb4e32a053c0e6c332.0000.gz"
+      ],
+      "path": "cash-models/2026-10/market-3.txt",
+      "sha256": "548ecdb8f2d0e132ae774c1065b55e122dfcba45d85abccb4e32a053c0e6c332"
+    },
+    {
+      "bytes": 300731,
+      "category": "models",
+      "objects": [
+        "objects/sha256/c2/c2c967a9b15752512f76cb195720ca870c6e7f4d19616f09569d4a9c565a4fba.0000.gz"
+      ],
+      "path": "cash-models/2026-10/market-4.txt",
+      "sha256": "c2c967a9b15752512f76cb195720ca870c6e7f4d19616f09569d4a9c565a4fba"
+    },
+    {
+      "bytes": 310706,
+      "category": "models",
+      "objects": [
+        "objects/sha256/d0/d03e27efecfd1bcc81b6ea4447f60e0d8a45e5c5768a470ec44c71b6ea19ffe7.0000.gz"
+      ],
+      "path": "cash-models/2026-10/market-5.txt",
+      "sha256": "d03e27efecfd1bcc81b6ea4447f60e0d8a45e5c5768a470ec44c71b6ea19ffe7"
+    },
+    {
+      "bytes": 273176,
+      "category": "models",
+      "objects": [
+        "objects/sha256/c1/c158bdb46cbd1e04d9fe7a50c4fc9ec4ba053a8b3d1509462198aaf9cd391667.0000.gz"
+      ],
+      "path": "cash-models/2026-11/market-0.txt",
+      "sha256": "c158bdb46cbd1e04d9fe7a50c4fc9ec4ba053a8b3d1509462198aaf9cd391667"
+    },
+    {
+      "bytes": 326048,
+      "category": "models",
+      "objects": [
+        "objects/sha256/3e/3e1bb439dcfea756703070a4a9d90ba1483753983a0cdd4094c06e778101e15c.0000.gz"
+      ],
+      "path": "cash-models/2026-11/market-1.txt",
+      "sha256": "3e1bb439dcfea756703070a4a9d90ba1483753983a0cdd4094c06e778101e15c"
+    },
+    {
+      "bytes": 325019,
+      "category": "models",
+      "objects": [
+        "objects/sha256/da/da76f9a559ea6ba739c5631d1d3a055fb6a11d779c7ff1ffe0157239fd7decef.0000.gz"
+      ],
+      "path": "cash-models/2026-11/market-2.txt",
+      "sha256": "da76f9a559ea6ba739c5631d1d3a055fb6a11d779c7ff1ffe0157239fd7decef"
+    },
+    {
+      "bytes": 326460,
+      "category": "models",
+      "objects": [
+        "objects/sha256/14/14105cd9bceb4e7299ed2d64e0724d09261add9c51e68d85f9ce46672d6b6467.0000.gz"
+      ],
+      "path": "cash-models/2026-11/market-3.txt",
+      "sha256": "14105cd9bceb4e7299ed2d64e0724d09261add9c51e68d85f9ce46672d6b6467"
+    },
+    {
+      "bytes": 300511,
+      "category": "models",
+      "objects": [
+        "objects/sha256/81/81a974dfbfebae25dbf73a1069ee67218cdc14504e2d4c29f2d55bd83fe52a89.0000.gz"
+      ],
+      "path": "cash-models/2026-11/market-4.txt",
+      "sha256": "81a974dfbfebae25dbf73a1069ee67218cdc14504e2d4c29f2d55bd83fe52a89"
+    },
+    {
+      "bytes": 311599,
+      "category": "models",
+      "objects": [
+        "objects/sha256/97/97a0cd0b76c0fbf08cd8b3489c7956794c755fb97f1d58b0a881c8f3ea1fe87b.0000.gz"
+      ],
+      "path": "cash-models/2026-11/market-5.txt",
+      "sha256": "97a0cd0b76c0fbf08cd8b3489c7956794c755fb97f1d58b0a881c8f3ea1fe87b"
+    },
+    {
+      "bytes": 273644,
+      "category": "models",
+      "objects": [
+        "objects/sha256/36/36a06b7351c2b9744d8c8fb7229a734f8f44455e492b810f686661bae125f8da.0000.gz"
+      ],
+      "path": "cash-models/2026-12/market-0.txt",
+      "sha256": "36a06b7351c2b9744d8c8fb7229a734f8f44455e492b810f686661bae125f8da"
+    },
+    {
+      "bytes": 325958,
+      "category": "models",
+      "objects": [
+        "objects/sha256/4a/4a018ec07c2bcda65343a69328e81cd30529a4054a6097a9accac1626e345770.0000.gz"
+      ],
+      "path": "cash-models/2026-12/market-1.txt",
+      "sha256": "4a018ec07c2bcda65343a69328e81cd30529a4054a6097a9accac1626e345770"
+    },
+    {
+      "bytes": 325297,
+      "category": "models",
+      "objects": [
+        "objects/sha256/a1/a1aad6cf6a7a5f2a5170f132d3112a02887e1e7867e964120c7ab95d42d37a20.0000.gz"
+      ],
+      "path": "cash-models/2026-12/market-2.txt",
+      "sha256": "a1aad6cf6a7a5f2a5170f132d3112a02887e1e7867e964120c7ab95d42d37a20"
+    },
+    {
+      "bytes": 326415,
+      "category": "models",
+      "objects": [
+        "objects/sha256/45/45e181be7eed39097492311d44f5cfc5c003701e67ccc69f7c84b4211573a404.0000.gz"
+      ],
+      "path": "cash-models/2026-12/market-3.txt",
+      "sha256": "45e181be7eed39097492311d44f5cfc5c003701e67ccc69f7c84b4211573a404"
+    },
+    {
+      "bytes": 300827,
+      "category": "models",
+      "objects": [
+        "objects/sha256/57/57a72be63cefa374d0d9334ba6776191a062d039d4bbc7d177f86ecc39006021.0000.gz"
+      ],
+      "path": "cash-models/2026-12/market-4.txt",
+      "sha256": "57a72be63cefa374d0d9334ba6776191a062d039d4bbc7d177f86ecc39006021"
+    },
+    {
+      "bytes": 311837,
+      "category": "models",
+      "objects": [
+        "objects/sha256/b0/b0ca6dd9881507301d78c079d69e3162f373b3f8fd71a7ae1ce29c24784c90fe.0000.gz"
+      ],
+      "path": "cash-models/2026-12/market-5.txt",
+      "sha256": "b0ca6dd9881507301d78c079d69e3162f373b3f8fd71a7ae1ce29c24784c90fe"
+    },
+    {
+      "bytes": 357342,
+      "category": "research_results",
+      "objects": [
+        "objects/sha256/18/183c5b3cd418e44d190ccf15c7b52ec485d17ad01b3d12b466d19ad7d0f89d49.0000.gz"
+      ],
+      "path": "cash-regression-all-period-summaries.json",
+      "sha256": "183c5b3cd418e44d190ccf15c7b52ec485d17ad01b3d12b466d19ad7d0f89d49"
+    },
+    {
+      "bytes": 16262,
+      "category": "inventory_and_quality",
+      "objects": [
+        "objects/sha256/bb/bbff9d3184028db1bc1cc6ec46e19789c37b6942b108ef998f286e95cfe59bbe.0000.gz"
+      ],
+      "path": "data-completeness-gate.json",
+      "sha256": "bbff9d3184028db1bc1cc6ec46e19789c37b6942b108ef998f286e95cfe59bbe"
+    },
+    {
+      "bytes": 1866275,
+      "category": "source_data",
+      "objects": [
+        "objects/sha256/94/947b211c60a4053a2a55aa680cda55b71f1645a73fb94fb73be5fb57700dd373.0000.gz"
+      ],
+      "path": "cash-sources.json.gz",
+      "sha256": "947b211c60a4053a2a55aa680cda55b71f1645a73fb94fb73be5fb57700dd373"
+    },
+    {
+      "bytes": 1566,
+      "category": "inventory_and_quality",
+      "objects": [
+        "objects/sha256/9c/9cfdb0bda7739534b93b2a2b02c2254a4b10890182f827b36a103737cc8ea841.0000.gz"
+      ],
+      "path": "feature-coverage.json",
+      "sha256": "9cfdb0bda7739534b93b2a2b02c2254a4b10890182f827b36a103737cc8ea841"
+    },
+    {
+      "bytes": 995,
+      "category": "inventory_and_quality",
+      "objects": [
+        "objects/sha256/43/43b66df5a49b5604924942b8c1f399967fc194211a93875f44d4a703ccaa105c.0000.gz"
+      ],
+      "path": "inventory.json",
+      "sha256": "43b66df5a49b5604924942b8c1f399967fc194211a93875f44d4a703ccaa105c"
+    },
+    {
+      "bytes": 3398225,
+      "category": "source_data",
+      "objects": [
+        "objects/sha256/34/3488c3a4d7ed80de56ab95cb032089f2c40d0e466f8a4adc192d4b407af4df08.0000.gz"
+      ],
+      "path": "official-urls.json",
+      "sha256": "3488c3a4d7ed80de56ab95cb032089f2c40d0e466f8a4adc192d4b407af4df08"
+    }
+  ],
+  "original_zip_bytes": 11199992,
+  "original_zip_sha256": "0e8b16ee004cf9305bd82fec22e7064e03e6fd2374d7a27ed054a84dca47f747",
+  "run_id": 47662436242,
+  "skipped_files": [],
+  "source_expiry": "2027-01-05T14:46:43Z"
+}
