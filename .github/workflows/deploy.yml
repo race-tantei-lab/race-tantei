@@ -63,6 +63,20 @@ jobs:
       - name: Build canonical Worker model asset
         run: python scripts/build-worker-completed-model-assets.py
 
+      - name: Checkout frozen Case95 archive
+        uses: actions/checkout@v4
+        with:
+          ref: bc30be82e5e0bc79507f6574f1dfe26ac63ea26d
+          path: .case95-archive
+      - name: Checkout exact archived research code
+        uses: actions/checkout@v4
+        with:
+          ref: 821dd3e287f3e3718908bf5eef0beba442468210
+          path: .case95-source
+      - name: Reproduce Case95 public history from fixed decisions
+        run: |
+          python scripts/build-case95-public-assets.py .case95-archive .case95-source
+          rm -rf .case95-archive .case95-source
       - name: Verify canonical model parity before deploy
         run: npx tsx scripts/verify-worker-model-parity.ts
 
@@ -113,6 +127,14 @@ jobs:
           done
           test "$ok" = '1'
 
+      - name: Verify separate Case95 public model
+        run: |
+          base='https://race-tantei-phase0.race-tantei.workers.dev'
+          curl -fsS "$base/case95?date=2026-12-06&_rt=${GITHUB_RUN_ID}" -o /tmp/case95.html
+          grep -q '過去検証の買い目' /tmp/case95.html
+          grep -q '1,450.42%' /tmp/case95.html
+          grep -q '現行モデル' /tmp/case95.html
+          grep -q 'dual-model-roi' /tmp/home.html
       - name: Verify daily performance arithmetic against production D1
         run: python3 scripts/verify-daily-performance-production.py
         env:
