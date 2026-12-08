@@ -6,6 +6,7 @@ import {venuePeriodResponse,refreshVenuePeriodsIfDue} from "./v1/venue-period-pe
 import {addVenuePeriodExplorer,foldRoiDisplay} from "./v1/venue-period-ui.js";
 import {addNextRacePreview} from "./v1/next-race-preview.js";
 import type { Env } from "./v1/types.js";
+import {case95Route,addCase95Comparison} from "./v1/frozen-case95-public.js";
 
 type SnapshotRace = {
   raceId: string;
@@ -390,6 +391,8 @@ async function stripRetiredPublicUi(response:Response,home:boolean):Promise<Resp
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
+    const case95 = await case95Route(request,env);
+    if(case95)return case95;
     // The 716.83% research model, six-month model, and 96-month model
     // are retired from public access. Keep the original model unchanged.
     if (url.pathname === "/models" || /^\/models\//i.test(url.pathname)) {
@@ -455,7 +458,7 @@ export default {
     if (!base.fetch) return new Response("NOT_FOUND", { status: 404 });
     const response = await base.fetch(request, env, ctx);
     const isHome=["/","/index.html","/races","/races/"].includes(url.pathname);
-    return request.method==="GET"?stripRetiredPublicUi(response,isHome):response;
+    return request.method==="GET"?addCase95Comparison(await stripRetiredPublicUi(response,isHome),request,env,isHome):response;
   },
 
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {

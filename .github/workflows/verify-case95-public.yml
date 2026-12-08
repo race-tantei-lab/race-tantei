@@ -1,0 +1,47 @@
+name: Verify Case95 public archive and two-model UI
+on:
+  push:
+    branches: [feature/dual-model-public-case95-20261208]
+  pull_request:
+    paths:
+      - 'src/v1/frozen-case95-public.ts'
+      - 'scripts/build-case95-public-assets.py'
+      - '.github/workflows/verify-case95-public.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: |
+          npm ci --prefer-offline --no-audit --no-fund
+          pip install 'numpy<3'
+      - name: Checkout frozen Case95 archive
+        uses: actions/checkout@v4
+        with:
+          ref: bc30be82e5e0bc79507f6574f1dfe26ac63ea26d
+          path: .case95-archive
+      - name: Checkout exact archived research code
+        uses: actions/checkout@v4
+        with:
+          ref: 821dd3e287f3e3718908bf5eef0beba442468210
+          path: .case95-source
+      - name: Reproduce Case95 public history from fixed decisions
+        run: |
+          python scripts/build-case95-public-assets.py .case95-archive .case95-source
+          rm -rf .case95-archive .case95-source
+
+      - run: |
+          npm run typecheck
+          npm run build:test
+          npm run test:unit
+          node dist-test/tests/case95-public-tests.js
