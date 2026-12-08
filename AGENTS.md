@@ -1,5 +1,9 @@
 # Instructions for all coding and research agents — レース探偵
 
+## 2026-12-08 — USER-SELECTED FROZEN MODEL (READ FIRST)
+
+The user selected **RT-20261208-CASE95-W12**, direct-cash-opt-12 case 95 (historical fitted ROI 1450.4203016599724%). Canonical pointer: `config/user-selected-frozen-model.json`. Dedicated snapshot: `models/frozen-case95-20261208` at `bc30be82e5e0bc79507f6574f1dfe26ac63ea26d`, record `data-archive/frozen-models/RT-20261208-CASE95-W12.json`. Keep the 1,071 fixed context rules, 123 archived weights, exact base policy index, feature/score/ticket code, race decisions, all 125 monthly and 11 annual results immutable. Never substitute another case, re-fit the fixed lookup, retrain historical weights or overwrite the model in the name of reproducing it. Distinguish the different forward-refitted model (81.17%) from the frozen fitted result. Historical payout accuracy and pre-race input provenance still require verification; fitted ROI does not guarantee future profit. User requested preservation first; no production deployment or locked history edits were performed. Continue any authorized implementation from this exact model ID, not an earlier model or arbitrary replacement.
+
 ## Latest user correction (2026-12-07): no arbitrary period selection
 
 Evaluate all 35,603 eligible stored races throughout 2016-08 through 2026-12 (125 observed months), not only August–December 2026 or another selected period. Partial boundary months must contribute all actual purchased/returned yen to full-period ROI and be shown separately, not equally weighted with complete months. No unrequested period preference, extra exclusion, or change of stake/coverage conditions. Full-period development must use the durable data archive and retain old results; never promote a recent-only profitable policy. Chronological models must disclose cold-start history and any unverified pre-race timestamp or payout amount limitations.
