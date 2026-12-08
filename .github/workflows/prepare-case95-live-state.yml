@@ -1,0 +1,64 @@
+name: Prepare independent Case95 live feature state and exact frozen parity
+on:
+  push:
+    branches: [feature/case95-independent-live-20261208]
+    paths:
+      - 'scripts/case95-live-engine.py'
+      - '.github/workflows/prepare-case95-live-state.yml'
+permissions:
+  contents: write
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      OMP_NUM_THREADS: "4"
+      OPENBLAS_NUM_THREADS: "4"
+      APPROVED_EXCLUSION_79: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: bc30be82e5e0bc79507f6574f1dfe26ac63ea26d
+          path: .case95-archive
+      - uses: actions/checkout@v4
+        with:
+          ref: 821dd3e287f3e3718908bf5eef0beba442468210
+          path: .case95-source
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Restore only archived data and original code
+        run: |
+          pip install lightgbm==4.6.0 numpy pandas beautifulsoup4 scikit-learn requests
+          cd .case95-source
+          python scripts/restore-race-data-archive.py restore --archive ../.case95-archive/data-archive --artifact 15979818712 --dest recovery-base
+          python scripts/restore-race-data-archive.py restore --archive ../.case95-archive/data-archive --artifact 15987801837 --dest resumed
+          cp -a resumed/recovered-cash .
+          cp -a resumed/recovery-base/targets-*.json recovery-base/
+          cp resumed/recovery-base/recovery-manifest.json recovery-base/
+          mkdir -p previous-discovery
+          cp resumed/all-race-72-research/{cash-sources.json.gz,cash-conflicts.json,official-urls.json} previous-discovery/
+      - name: Prepare feature state and prove exact ranking and ticket parity
+        run: |
+          python -m py_compile scripts/case95-live-engine.py
+          python -u scripts/case95-live-engine.py --source .case95-source --archive .case95-archive --state case95-live-state/state.pkl.gz
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: case95-live-state-parity
+          path: case95-live-state/
+          retention-days: 30
+      - name: Preserve verified state in separate permanent branch
+        run: |
+          test -f case95-live-state/state.pkl.json
+          cd .case95-archive
+          mkdir -p data-archive/case95-live-state
+          cp ../case95-live-state/* data-archive/case95-live-state/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f data-archive/case95-live-state/
+          git commit -m "Preserve exact Case95 pre-race feature state with frozen historical parity"
+          git push origin HEAD:refs/heads/models/case95-live-state-20261208
+          test "$(git rev-parse HEAD)" = "$(git ls-remote origin refs/heads/models/case95-live-state-20261208 | cut -f1)"
+          echo "CASE95_LIVE_STATE_SAVED $(git rev-parse HEAD)"
