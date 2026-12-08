@@ -1,0 +1,112 @@
+name: Direct whole-history cash optimization and chronological validation
+on:
+  push:
+    branches: [research/class-strength-roi-20261206]
+    paths:
+      - 'scripts/research-direct-period-cash-optimization.py'
+      - '.github/workflows/research-direct-period-cash-optimization.yml'
+permissions:
+  contents: write
+  actions: read
+jobs:
+  optimize:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        window: [6,12,24,0]
+    env:
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+      OPT_WINDOW: ${{ matrix.window }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: a5e30b5125dcf45735ead63644f1d9392f677554
+          path: permanent
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Optimize actual cash across all months and years; independently replay past-only policy
+        run: |
+          pip install numpy scipy requests beautifulsoup4 pandas lightgbm scikit-learn
+          python -m py_compile scripts/research-direct-period-cash-optimization.py
+          python -u scripts/research-direct-period-cash-optimization.py
+          python - <<'PY'
+          import json,pathlib
+          p=pathlib.Path('direct-cash-opt')
+          r=json.loads((p/'report.json').read_text())
+          assert r['eligible_races']==35603 and len(r['months'])==125 and r['fitted_cases']==112
+          assert r['fit_not_out_of_sample'] and not r['production_modified'] and not r['source_refetched']
+          for name,key in [('fitted-results.json','historical_fit_qualifying'),('forward-results.json','forward_qualifying')]:
+              rows=json.loads((p/name).read_text());count=0
+              for x in rows:
+                  if x['qualifies_historical_cash_gate']:
+                      assert x['roi_pct']>100 and x['ex_max_roi_pct']>100
+                      assert all(y['roi_pct']>100 for y in x['annual'].values())
+                      assert all(y['roi_pct']>100 for k,y in x['monthly'].items() if k not in r['partial_boundary_months'])
+                      count+=1
+              assert count==r[key]
+          print('VERIFIED_DIRECT_OPTIMIZATION',r['window'],r['historical_fit_qualifying'],r['forward_qualifying'])
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: direct-cash-opt-${{ matrix.window }}
+          path: direct-cash-opt/
+          retention-days: 30
+  archive:
+    if: always()
+    needs: optimize
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    concurrency:
+      group: race-data-permanent-archive
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: research
+      - uses: actions/checkout@v4
+        with:
+          ref: archive/race-data
+          path: permanent
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: direct-cash-opt-*
+          path: output
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Archive new fitted and forward results separately
+        run: |
+          pip install requests
+          python - <<'PY'
+          import importlib.util,json,pathlib,os
+          p=pathlib.Path('permanent/data-archive').resolve()
+          sp=importlib.util.spec_from_file_location('arc','research/scripts/restore-race-data-archive.py')
+          a=importlib.util.module_from_spec(sp);sp.loader.exec_module(a)
+          run=os.environ['GITHUB_RUN_ID'];rows=[]
+          for folder in sorted(pathlib.Path('output').glob('direct-cash-opt-*')):
+              files=[]
+              for f in sorted(folder.rglob('*')):
+                  if not f.is_file():continue
+                  b=f.read_bytes();entry={'path':str(f.relative_to(folder)),'category':a.category(folder.name,str(f)),**a.store(p,b)}
+                  assert a.verified_bytes(p,entry)==b
+                  files.append(entry)
+              a.dump(p/'research-manifests'/f'{run}-{folder.name}.json',{'run_id':run,'name':folder.name,'files':files})
+              rows.append({'name':folder.name,'files':len(files),'complete_report':(folder/'report.json').is_file()})
+          a.dump(p/'research-manifests'/f'{run}-index.json',{'run_id':run,'outputs':rows,'no_new_source_acquisition':True})
+          assert rows
+          print('DIRECT_ARCHIVED',json.dumps(rows))
+          PY
+          cd permanent
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f data-archive/
+          git diff --cached --quiet || git commit -m "Archive direct cash optimization and forward validation ${GITHUB_RUN_ID}"
+          git push origin HEAD:refs/heads/archive/race-data
+          test "$(git rev-parse HEAD)" = "$(git ls-remote origin refs/heads/archive/race-data | cut -f1)"
+          echo "DIRECT_ARCHIVE_VERIFIED $(git rev-parse HEAD)"
