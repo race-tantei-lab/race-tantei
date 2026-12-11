@@ -1,3 +1,4 @@
+import {case95Return,settleCase95IfDue} from "../src/v1/case95-live-settlement.js";
 import {case95Route,addCase95Comparison,CASE95_ID} from "../src/v1/frozen-case95-public.js";
 import type {Env} from "../src/v1/types.js";
 const check=(x:unknown,m:string)=>{if(!x)throw new Error(m);};
@@ -41,6 +42,15 @@ async function run(){
  const unknown=await addCase95Comparison(new Response('<html><head></head><body><main>unknown detail</main></body></html>',{headers:{"content-type":"text/html"}}),new Request("https://x/races/"+raceId),env,false);
  check(!(await unknown.text()).includes('id="case95-bets"'),"never append below unknown layout");
  const untouched=await case95Route(new Request("https://x/api/public/day"),env);check(untouched===null,"old API unchanged");
+ const locked={...liveRow,tickets:[{betType:"馬連",combination:"2-1",stakeYen:1000},{betType:"単勝",combination:"4",stakeYen:1000}]};
+ const positions:[number,number][]=[[1,1],[2,2],[3,3]];
+ const payouts=[["単勝","1",230],["馬連","1-2",500],["馬単","1-2",900],["3連複","1-2-3",1000],["3連単","1-2-3",4000],["ワイド","1-2",200],["ワイド","1-3",300],["ワイド","2-3",400]].map(([betType,combination,payoutYen])=>({betType:String(betType),combination:String(combination),payoutYen:Number(payoutYen)}));
+ check(case95Return(locked,"finished",[],payouts,positions)===5000,"exact settled return");
+ check(case95Return(locked,"finished",[4],payouts,positions)===6000,"refund plus winning ticket");
+ check(case95Return(locked,"finished",[],payouts.slice(0,-1),positions)===null,"missing payout never counts as loss");
+ check(case95Return(locked,"cancelled",[],[],[])===2000,"cancelled refund");
+ check(case95Return({...locked,lockedAt:"2026-12-13T08:59:00+09:00"},"finished",[],payouts,positions)===null,"late lock rejected");
+ check(await settleCase95IfDue({} as Env,new Date("2026-12-12T09:00:00+09:00"))===0,"settlement no DB outside scheduled window");
  console.log("CASE95_COMPACT_PUBLIC_UI_TESTS_OK");
 }
 void run().catch(e=>{console.error(e);throw e;});
