@@ -54,6 +54,31 @@ function bets(r:Race){
 function periodTable(label:string,values:Summary["annual"]){
  return '<details><summary>'+esc(label)+'</summary><div style="overflow-x:auto"><table class="model95-table"><thead><tr><th>期間</th><th>回収率</th></tr></thead><tbody>'+Object.entries(values).map(([k,x])=>'<tr><td>'+esc(k)+'</td><td>'+pct(x.roi_pct)+'</td></tr>').join("")+'</tbody></table></div></details>';
 }
+async function liveSelection(env:Env,request:Request):Promise<string>{
+  if(!env.DB)return "";
+  const today=new Date(Date.now()+9*3600000).toISOString().slice(0,10);
+  const date=new URL(request.url).searchParams.get("date")??today;
+  if(!/^20\\d{2}-\\d{2}-\\d{2}$/.test(date)||date<="2026-12-06")return "";
+  try{
+    const prefix="case95:locked:"+date+"-";
+    const rows=await env.DB.prepare("SELECT state_key AS key,state_value AS value FROM rt_system_state WHERE state_key>=? AND state_key<? ORDER BY state_key LIMIT 48").bind(prefix,prefix+"~").all<{key:string,value:string}>();
+    const groups=new Map<string,string[]>();
+    const venues:Record<string,string>={sapporo:"札幌",hakodate:"函館",fukushima:"福島",niigata:"新潟",tokyo:"東京",nakayama:"中山",chukyo:"中京",kyoto:"京都",hanshin:"阪神",kokura:"小倉"};
+    for(const x of rows.results){
+      const id=x.key.slice("case95:locked:".length);
+      if(!raceRe.test(id))continue;
+      const r=JSON.parse(x.value) as Race & {modelId:string};
+      if(r.modelId!==CASE95_ID||r.raceId!==id||r.basis!=="live_locked"||r.stakeYen!==2000||
+        !r.lockedAt||!r.startAt||!(Date.parse(r.lockedAt)<=Date.parse(r.startAt)-900000))continue;
+      const venue=id.slice(11,-3);
+      const group=groups.get(venue)??[];
+      group.push('<a href="/races/'+esc(id)+'#case95-bets">'+Number(id.slice(-2))+'R</a>');
+      groups.set(venue,group);
+    }
+    const body=[...groups].map(([v,links])=>'<p><b>'+esc(venues[v]??v)+'</b> '+links.join("　")+'</p>').join("");
+    return '<details class="model95-box"><summary>新モデルの選定レース（確定 '+[...groups.values()].reduce((s,a)=>s+a.length,0)+'R）</summary>'+(body||'<p class="model95-note">発走前確定記録はまだありません。</p>')+'</details>';
+  }catch{return "";}
+}
 function compactRoi(s:Summary|null){
  return '<div id="dual-model-roi" class="model95-box">'+
  '<div class="model95-compact-row"><span>現行モデル<small id="model95-current-basis">10年の過去検証</small></span><strong id="model95-current-roi">431.65%</strong></div>'+
@@ -156,6 +181,8 @@ export async function addCase95Comparison(response:Response,request:Request,env:
   if(home){
     const s=await asset<Summary>(env,request,"summary.json");
     html=insertCompactRoi(html,compactRoi(s)).replace("</body>",ROI_SCRIPT+"</body>");
+    const selection=await liveSelection(env,request);
+    if(selection)html=html.replace("</main>",selection+"</main>");
   }else if(race){
     const id=race[1];const m=await asset<Month>(env,request,id.slice(0,7)+".json");
     const historical=m?.races.find(x=>x.raceId===id);const live=historical?null:await liveRace(env,id);const r=historical??live;
@@ -163,6 +190,6 @@ export async function addCase95Comparison(response:Response,request:Request,env:
     html=inlineBets(html,panel);
   }
   html=html.replace("</head>",CSS+"</head>");
-  const headers=new Headers(response.headers);headers.delete("content-length");headers.set("x-race-case95-model",CASE95_ID);headers.set("x-race-case95-ui","compact-inline-v4");
+  const headers=new Headers(response.headers);headers.delete("content-length");headers.set("x-race-case95-model",CASE95_ID);headers.set("x-race-case95-ui","compact-inline-v4");headers.set("x-race-case95-live-read","v1");
   return new Response(html,{status:response.status,statusText:response.statusText,headers});
 }
