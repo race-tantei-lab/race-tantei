@@ -26,8 +26,8 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$(TZ=Asia/Tokyo date +%F)" != 2026-12-12 ]]; then exit 0; fi
-          gh api "/repos/${GITHUB_REPOSITORY}/actions/runs/48898053639" > /tmp/verified-run.json
-          if ! jq -e '.conclusion=="success" and .head_sha=="62766b37425a757d1c972ba1578dd0f1b17be875" and .head_branch=="fix/case95-independent-runtime-20261212" and .event=="push"' /tmp/verified-run.json >/dev/null; then
+          gh api "/repos/${GITHUB_REPOSITORY}/actions/runs/48898483353" > /tmp/verified-run.json
+          if ! jq -e '.conclusion=="success" and .head_sha=="de855493a920de54c08104a5ae2971457a7734d0" and .head_branch=="fix/case95-independent-runtime-20261212" and .event=="push"' /tmp/verified-run.json >/dev/null; then
             echo "Verification not complete; no publication"; exit 0
           fi
           curl -fsS -D /tmp/case95-headers -o /dev/null "https://race-tantei-phase0.race-tantei.workers.dev/?_rt_case95=${GITHUB_RUN_ID}"
@@ -37,7 +37,7 @@ jobs:
         if: steps.gate.outputs.ready == 'true'
         with:
           name: case95-unpublished-runtime-verification
-          run-id: 48898053639
+          run-id: 48898483353
           github-token: ${{ github.token }}
           path: runtime-check
       - name: Publish only independently verified pre-deadline records
