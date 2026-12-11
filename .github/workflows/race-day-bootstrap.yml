@@ -266,14 +266,15 @@ jobs:
           curl -fsS --max-time 15 -D /tmp/case95-head -o /tmp/case95-home "$base/races/?date=$RACE_DATE"
           grep -qi '^x-race-case95-live-read: v1' /tmp/case95-head
           curl -fsS --max-time 15 "$base/api/public/day?date=$RACE_DATE" -o /tmp/case95-day.json
+          curl -fsS --max-time 15 "$base/api/public/case95-selection?date=$RACE_DATE" -o /tmp/case95-selection.json
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
-          import collections,json,re
+          import collections,json
           races=json.load(open('/tmp/case95-day.json')).get('races') or []
           by=collections.Counter(r.get('venue') for r in races)
           assert by and all(n==12 for n in by.values()),'CASE95_INCOMPLETE_PROGRAM'
-          page=open('/tmp/case95-home').read()
-          m=re.search(r'新モデルの選定レース（確定 (\d+)R）',page)
-          n=int(m.group(1)) if m else 0
+          selection=json.load(open('/tmp/case95-selection.json'))
+          assert selection['available'],'CASE95_SELECTION_UNAVAILABLE'
+          n=len(set(selection['raceIds']))
           assert n<=len(races)
           print('needed='+('true' if n<len(races) else 'false'))
           PY
@@ -318,12 +319,11 @@ jobs:
           RACE_DATE: ${{ needs.bootstrap.outputs.date }}
         run: |
           set -euo pipefail
-          curl -fsS --max-time 15 "https://race-tantei-phase0.race-tantei.workers.dev/races/?date=$RACE_DATE" -o /tmp/case95-final-home
+          curl -fsS --max-time 15 "https://race-tantei-phase0.race-tantei.workers.dev/api/public/case95-selection?date=$RACE_DATE" -o /tmp/case95-final-selection.json
           python3 - <<'PY'
-          import json,re
+          import json
           inv=json.load(open('runtime-check/inventory.json'))
-          html=open('/tmp/case95-final-home').read()
-          m=re.search(r'新モデルの選定レース（確定 (\d+)R）',html)
-          assert m and int(m.group(1))==len(inv['allScheduledRaceIds']),'CASE95_NOT_ALL_RACES_PUBLISHED'
-          print('CASE95_LIVE_ALL_RACES',m.group(1))
+          selection=json.load(open('/tmp/case95-final-selection.json'))
+          assert selection['available'] and set(selection['raceIds'])==set(inv['allScheduledRaceIds']),'CASE95_NOT_ALL_RACES_PUBLISHED'
+          print('CASE95_LIVE_ALL_RACES',len(selection['raceIds']))
           PY

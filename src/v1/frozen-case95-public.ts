@@ -60,31 +60,34 @@ function bets(r:Race){
 function periodTable(label:string,values:Summary["annual"]){
  return '<details><summary>'+esc(label)+'</summary><div style="overflow-x:auto"><table class="model95-table"><thead><tr><th>期間</th><th>回収率</th></tr></thead><tbody>'+Object.entries(values).map(([k,x])=>'<tr><td>'+esc(k)+'</td><td>'+pct(x.roi_pct)+'</td></tr>').join("")+'</tbody></table></div></details>';
 }
-async function liveSelection(env:Env,request:Request):Promise<string>{
-  if(!env.DB)return "";
-  const today=new Date(Date.now()+9*3600000).toISOString().slice(0,10);
-  const date=new URL(request.url).searchParams.get("date")??today;
-  if(!/^20\d{2}-\d{2}-\d{2}$/.test(date)||date<="2026-12-06")return "";
-  try{
-    const prefix="case95:locked:"+date+"-";
-    const rows=await env.DB.prepare("SELECT state_key AS key,state_value AS value FROM rt_system_state WHERE state_key>=? AND state_key<? ORDER BY state_key LIMIT 48").bind(prefix,prefix+"~").all<{key:string,value:string}>();
-    const groups=new Map<string,string[]>();
-    const venues:Record<string,string>={sapporo:"札幌",hakodate:"函館",fukushima:"福島",niigata:"新潟",tokyo:"東京",nakayama:"中山",chukyo:"中京",kyoto:"京都",hanshin:"阪神",kokura:"小倉"};
-    for(const x of rows.results){
-      const id=x.key.slice("case95:locked:".length);
-      if(!raceRe.test(id))continue;
-      const r=JSON.parse(x.value) as Race & {modelId:string};
-      if(r.modelId!==CASE95_ID||r.raceId!==id||r.basis!=="live_locked"||r.stakeYen!==2000||
-        !r.lockedAt||!r.startAt||!(Date.parse(r.lockedAt)<=Date.parse(r.startAt)-900000))continue;
-      const venue=id.slice(11,-3);
-      const group=groups.get(venue)??[];
-      group.push('<a href="/races/'+esc(id)+'#case95-bets">'+Number(id.slice(-2))+'R</a>');
-      groups.set(venue,group);
-    }
-    const body=[...groups].map(([v,links])=>'<p><b>'+esc(venues[v]??v)+'</b> '+links.join("　")+'</p>').join("");
-    return '<details class="model95-box"><summary>新モデルの選定レース（確定 '+[...groups.values()].reduce((s,a)=>s+a.length,0)+'R）</summary>'+(body||'<p class="model95-note">発走前確定記録はまだありません。</p>')+'</details>';
-  }catch{return "";}
+type Selection={modelId:string;date:string;basis:"live"|"retrospective";raceIds:string[];available:boolean};
+const selectionCache=new Map<string,{until:number;value:Selection}>();
+async function modelSelection(env:Env,request:Request,date:string):Promise<Selection>{
+ const empty:Selection={modelId:CASE95_ID,date,basis:date<="2026-12-06"?"retrospective":"live",raceIds:[],available:false};
+ if(!/^20\d{2}-\d{2}-\d{2}$/.test(date))return empty;
+ const cached=selectionCache.get(date);if(cached&&cached.until>Date.now())return cached.value;
+ let value=empty;
+ try{
+  if(empty.basis==="retrospective"){
+   const month=await asset<Month>(env,request,date.slice(0,7)+".json");
+   if(month)value={...empty,available:true,raceIds:month.races.filter(r=>r.raceId.startsWith(date+"-")).map(r=>r.raceId)};
+  }else if(env.DB){
+   const prefix="case95:locked:"+date+"-";
+   const rows=await env.DB.prepare("SELECT state_key AS key,state_value AS value FROM rt_system_state WHERE state_key>=? AND state_key<? ORDER BY state_key LIMIT 48").bind(prefix,prefix+"~").all<{key:string,value:string}>();
+   const ids:string[]=[];
+   for(const x of rows.results){
+    const id=x.key.slice("case95:locked:".length);if(!raceRe.test(id))continue;
+    const r=JSON.parse(x.value) as Race & {modelId:string};
+    if(r.modelId===CASE95_ID&&r.raceId===id&&r.basis==="live_locked"&&r.stakeYen===2000&&r.lockedAt&&r.startAt&&Date.parse(r.lockedAt)<=Date.parse(r.startAt)-900000)ids.push(id);
+   }
+   value={...empty,available:true,raceIds:ids};
+  }
+ }catch{return empty;}
+ if(value.available){if(selectionCache.size>=24)selectionCache.delete(selectionCache.keys().next().value!);selectionCache.set(date,{until:Date.now()+15000,value});}
+ return value;
 }
+const CARD_CSS='<style>#races.race-rail{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;overflow:visible;min-height:0;padding:2px 0 4px}#races .race-card{width:auto;min-width:0;max-width:none;padding:10px 12px;box-sizing:border-box;min-height:0}#races .race-name{margin:4px 0 2px;min-height:0;font-size:13px;overflow-wrap:anywhere}#races .race-meta{margin:0 0 5px;font-size:11px}#races .race-no{font-size:21px}#races .race-time{font-size:13px}#races .case95-card-models{display:grid;gap:4px;margin-top:6px;border-top:1px solid var(--line,#2b3d52);padding-top:6px}#races .case95-card-line{display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:11px;line-height:1.4}#races .case95-card-line>span:first-child{color:var(--muted,#9baec4);white-space:nowrap}#races .case95-card-state{font-weight:700;text-align:right;color:var(--muted,#9baec4)}#races .case95-card-state[data-state=confirmed]{color:var(--green,#53c9a7)}#races .case95-card-state[data-state=pending]{color:#eacb83}#races .case95-card-line .status{font-size:10px;padding:2px 5px;max-width:100%;white-space:normal}#races .deadline{font-size:10px;margin:3px 0 0}#races .empty,#races .race-filter-empty{grid-column:1/-1}.case95-filter-caption,.case95-day-count{font-size:11px;color:var(--muted,#9baec4);margin:3px 0 5px}main .nav-step{margin:8px 0}main .nav-label{margin-bottom:4px}@media(max-width:350px){#races.race-rail{grid-template-columns:1fr}}@media(min-width:700px){#races.race-rail{grid-template-columns:repeat(3,minmax(0,1fr))}}</style>';
+function cardScript(initial:Selection){const payload=JSON.stringify(initial).replace(/</g,"\\u003c");return '<script>(function(){const initial='+payload+';'+ "(function(){const rail=document.getElementById(\"races\");if(!rail)return;\n const cache=new Map();if(initial.available)cache.set(initial.date,{value:initial,until:Date.now()+15000});\n const pending=new Map();let scheduled=false;\n const filterNote=document.createElement(\"p\");filterNote.className=\"case95-filter-caption\";filterNote.textContent=\"絞り込み：現行モデル\";\n const count=document.createElement(\"p\");count.className=\"case95-day-count\";count.id=\"case95-day-count\";rail.before(filterNote,count);\n function load(date){const c=cache.get(date);if(c&&c.until>Date.now())return Promise.resolve(c.value);if(pending.has(date))return pending.get(date);\n const job=fetch(\"/api/public/case95-selection?date=\"+encodeURIComponent(date),{cache:\"no-store\"}).then(r=>r.ok?r.json():null).then(v=>{if(v&&v.available&&v.date===date){cache.set(date,{value:v,until:Date.now()+15000});return v;}return null;}).catch(()=>null).finally(()=>pending.delete(date));pending.set(date,job);return job;}\n function cards(){return Array.from(rail.querySelectorAll(\"a.race-card\")).map(a=>{let m=new URL(a.href,location.href).pathname.match(/^\\/races\\/(20\\d{2}-\\d{2}-\\d{2}-[a-z0-9-]+-\\d{2})\\/?$/i);return m?{a,id:m[1]}:null;}).filter(Boolean);}\n function annotate(a,id,value){let models=a.querySelector(\".case95-card-models\");\n if(!models){models=document.createElement(\"div\");models.className=\"case95-card-models\";\n const old=document.createElement(\"div\");old.className=\"case95-card-line\";const oldLabel=document.createElement(\"span\");oldLabel.textContent=\"現行\";old.append(oldLabel);\n const status=a.querySelector(\".status\");if(status)old.append(status);else{const missing=document.createElement(\"span\");missing.textContent=\"未確認\";old.append(missing);}\n const next=document.createElement(\"div\");next.className=\"case95-card-line\";const label=document.createElement(\"span\");label.textContent=\"新モデル\";const result=document.createElement(\"span\");result.className=\"case95-card-state\";next.append(label,result);models.append(old,next);a.append(models);}\n const result=models.querySelector(\".case95-card-state\");const confirmed=value&&value.raceIds.includes(id);\n const label=confirmed?(value.basis===\"retrospective\"?\"過去検証\":\"確定\"):value&&value.available?(value.basis===\"retrospective\"?\"対象外\":\"未確定\"):\"確認中\";\n const state=confirmed?\"confirmed\":label===\"対象外\"?\"skip\":\"pending\";result.textContent=label;result.dataset.state=state;\n }\n function draw(list,value){list.forEach(x=>annotate(x.a,x.id,value));count.textContent=value&&value.available?\"新モデル：\"+(value.basis===\"live\"?\"確定 \":\"過去検証 \")+value.raceIds.length+\"R（全会場）\":\"新モデル：確認中\";}\n function render(){scheduled=false;const list=cards();if(!list.length){count.textContent=\"\";return;}const date=list[0].id.slice(0,10);const cached=cache.get(date);draw(list,cached&&cached.value);if(!cached||cached.until<=Date.now())load(date).then(v=>{if(v){const next=cards();if(next.length&&next[0].id.slice(0,10)===date)draw(next,v);}});}\n function queue(){if(!scheduled){scheduled=true;requestAnimationFrame(render);}}\n new MutationObserver(records=>{if(records.some(r=>r.type===\"childList\"&&r.target===rail))queue();}).observe(rail,{childList:true});queue();\n})();"+'})();</script>';}
 let liveRoiCache:{expires:number;html:string}|null=null;
 async function liveRoi(env:Env):Promise<string>{
   if(!env.DB)return "";
@@ -132,9 +135,14 @@ function insertCompactRoi(html:string,panel:string):string{
 }
 // Old public URLs are only compatibility redirects. Do not serve a second
 // detail renderer or navigate away from the standard race page.
-export async function case95Route(request:Request,_env:Env):Promise<Response|null>{
+export async function case95Route(request:Request,env:Env):Promise<Response|null>{
   if(request.method!=="GET")return null;
   const u=new URL(request.url);
+  if(u.pathname==="/api/public/case95-selection"){
+    const date=u.searchParams.get("date")??"";
+    if(!/^20\d{2}-\d{2}-\d{2}$/.test(date))return Response.json({ok:false},{status:400});
+    return Response.json(await modelSelection(env,request,date),{headers:{"cache-control":"no-store"}});
+  }
   const match=u.pathname.match(/^\/case95\/races\/([^/]+)\/?$/);
   if(match){
     if(!raceRe.test(match[1]))return new Response("NOT_FOUND",{status:404});
@@ -200,8 +208,11 @@ export async function addCase95Comparison(response:Response,request:Request,env:
   if(home){
     const s=await asset<Summary>(env,request,"summary.json");
     html=insertCompactRoi(html,compactRoi(s,await liveRoi(env))).replace("</body>",ROI_SCRIPT+"</body>");
-    const selection=await liveSelection(env,request);
-    if(selection)html=html.replace("</main>",selection+"</main>");
+    const date=new URL(request.url).searchParams.get("date")??new Date(Date.now()+9*3600000).toISOString().slice(0,10);
+    if(html.includes('id="races"')){
+      const selection=await modelSelection(env,request,date);
+      html=html.replace("</head>",CARD_CSS+"</head>").replace("</body>",cardScript(selection)+"</body>");
+    }
   }else if(race){
     const id=race[1];const m=await asset<Month>(env,request,id.slice(0,7)+".json");
     const historical=m?.races.find(x=>x.raceId===id);const live=historical?null:await liveRace(env,id);const r=historical??live;
@@ -209,6 +220,6 @@ export async function addCase95Comparison(response:Response,request:Request,env:
     html=inlineBets(html,panel);
   }
   html=html.replace("</head>",CSS+"</head>");
-  const headers=new Headers(response.headers);headers.delete("content-length");headers.set("x-race-case95-model",CASE95_ID);headers.set("x-race-case95-ui","compact-inline-v4");headers.set("x-race-case95-live-read","v1");
+  const headers=new Headers(response.headers);headers.delete("content-length");headers.set("x-race-case95-model",CASE95_ID);headers.set("x-race-case95-ui","compact-inline-v4");headers.set("x-race-case95-live-read","v1");if(home)headers.set("x-race-case95-card-ui","v1");
   return new Response(html,{status:response.status,statusText:response.statusText,headers});
 }
