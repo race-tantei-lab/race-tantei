@@ -17,6 +17,9 @@ jobs:
   bootstrap:
     runs-on: ubuntu-latest
     timeout-minutes: 55
+    outputs:
+      race_day: ${{ steps.program.outputs.race_day }}
+      date: ${{ steps.program.outputs.date }}
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: 3c6d1826b573b2e68cb13ec37e9e8ade
@@ -233,3 +236,94 @@ jobs:
             if grep -Fq "$phrase" /tmp/home.html; then echo "FORBIDDEN_UI:$phrase" >&2; exit 1; fi
           done
           echo 'RACE_DAY_BOOTSTRAP_OK'
+
+  case95:
+    # Only the existing early race-day bootstrap may start this separate
+    # inference. No new cron, no push-triggered D1 reads, no old-model change.
+    needs: bootstrap
+    if: needs.bootstrap.outputs.race_day == 'true' && (github.event_name == 'workflow_dispatch' || github.event.schedule == '50 22 * * *')
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: 3c6d1826b573b2e68cb13ec37e9e8ade
+      CLOUDFLARE_D1_DATABASE_ID: 949b5e8b-d1a4-4c4e-80d1-d031afdc03de
+    steps:
+      - uses: actions/checkout@v4
+      - name: Confirm independent runtime readiness before D1 reads
+        id: ready
+        env:
+          RACE_DATE: ${{ needs.bootstrap.outputs.date }}
+        run: |
+          set -euo pipefail
+          test "$RACE_DATE" = "$(TZ=Asia/Tokyo date +%F)"
+          # November weights are the exact archived quarterly model.
+          # Fail closed at the next refit boundary rather than silently drift.
+          if [[ "$RACE_DATE" < 2026-12-12 || "$RACE_DATE" > 2027-01-31 ]]; then
+            echo "CASE95_WEIGHT_WINDOW_UNAVAILABLE"; exit 1
+          fi
+          base='https://race-tantei-phase0.race-tantei.workers.dev'
+          curl -fsS --max-time 15 -D /tmp/case95-head -o /tmp/case95-home "$base/races/?date=$RACE_DATE"
+          grep -qi '^x-race-case95-live-read: v1' /tmp/case95-head
+          curl -fsS --max-time 15 "$base/api/public/day?date=$RACE_DATE" -o /tmp/case95-day.json
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import collections,json,re
+          races=json.load(open('/tmp/case95-day.json')).get('races') or []
+          by=collections.Counter(r.get('venue') for r in races)
+          assert by and all(n==12 for n in by.values()),'CASE95_INCOMPLETE_PROGRAM'
+          page=open('/tmp/case95-home').read()
+          m=re.search(r'新モデルの選定レース（確定 (\d+)R）',page)
+          n=int(m.group(1)) if m else 0
+          assert n<=len(races)
+          print('needed='+('true' if n<len(races) else 'false'))
+          PY
+      - uses: actions/checkout@v4
+        if: steps.ready.outputs.needed == 'true'
+        with:
+          ref: 4e78a3d494ee1cb782fa13fbad8058607d80c198
+          path: training-source
+      - uses: actions/checkout@v4
+        if: steps.ready.outputs.needed == 'true'
+        with:
+          ref: bc30be82e5e0bc79507f6574f1dfe26ac63ea26d
+          path: frozen-archive
+      - uses: actions/setup-python@v5
+        if: steps.ready.outputs.needed == 'true'
+        with:
+          python-version: '3.12'
+      - name: Restore and verify archived model
+        if: steps.ready.outputs.needed == 'true'
+        run: |
+          set -euo pipefail
+          pip install lightgbm==4.6.0 'numpy<3' pandas beautifulsoup4 scikit-learn requests
+          cd training-source
+          python scripts/restore-race-data-archive.py restore --archive ../frozen-archive/data-archive --artifact 15979818712 --dest recovery-base
+          python scripts/restore-race-data-archive.py restore --archive ../frozen-archive/data-archive --artifact 15987801837 --dest resumed
+          cp -a resumed/recovered-cash .
+          cp -a resumed/recovery-base/targets-*.json recovery-base/
+          cp resumed/recovery-base/recovery-manifest.json recovery-base/
+          mkdir -p previous-discovery
+          cp resumed/all-race-72-research/{cash-sources.json.gz,cash-conflicts.json,official-urls.json} previous-discovery/
+      - name: Generate and verify independent pre-race decisions
+        if: steps.ready.outputs.needed == 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p runtime-check
+          python scripts/case95-live-feature-bridge.py --source "$PWD/training-source" --archive "$PWD/frozen-archive/data-archive" --features runtime-check/features.npz --inventory runtime-check/inventory.json
+          python scripts/case95-independent-inference.py --source training-source/scripts --archive frozen-archive/data-archive --features runtime-check/features.npz --inventory runtime-check/inventory.json --out runtime-check/candidates.json
+          python scripts/publish-frozen-case95.py --inventory runtime-check/inventory.json --candidates runtime-check/candidates.json
+      - name: Verify published independent race list
+        if: steps.ready.outputs.needed == 'true'
+        env:
+          RACE_DATE: ${{ needs.bootstrap.outputs.date }}
+        run: |
+          set -euo pipefail
+          curl -fsS --max-time 15 "https://race-tantei-phase0.race-tantei.workers.dev/races/?date=$RACE_DATE" -o /tmp/case95-final-home
+          python3 - <<'PY'
+          import json,re
+          inv=json.load(open('runtime-check/inventory.json'))
+          html=open('/tmp/case95-final-home').read()
+          m=re.search(r'新モデルの選定レース（確定 (\d+)R）',html)
+          assert m and int(m.group(1))==len(inv['allScheduledRaceIds']),'CASE95_NOT_ALL_RACES_PUBLISHED'
+          print('CASE95_LIVE_ALL_RACES',m.group(1))
+          PY
