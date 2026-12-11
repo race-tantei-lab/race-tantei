@@ -106,9 +106,31 @@ function inlineBets(html:string,panel:string):string{
       }
     }
   }
-  // Older archived renderers may not have a tab wrapper. Keep all existing
-  // content byte-for-byte, and place the second section on that same page.
-  return html.replace("</main>",panel+"</main>");
+  // Non-tabbed future and historical pages use the original section-title
+  // renderer. Insert at the boundary between the current bets and runners.
+  // Never append to the bottom of the page.
+  const main=/<main\b[^>]*>/i.exec(html);
+  if(!main)return html;
+  const from=main.index+main[0].length;
+  const end=html.indexOf("</main>",from);
+  if(end<0)return html;
+  const body=html.slice(from,end);
+  const title=/<h2(?:\s[^>]*)?>\s*(?:確定買い目|買い目|予想（確定前）)\s*<\/h2>/i;
+  const current=title.exec(body);
+  if(!current)return html;
+  const after=current.index+current[0].length;
+  const tail=body.slice(after);
+  // Match the exact public-site-entry.ts renderer, v17 historical card,
+  // and alternate runner section wrappers without moving the runner heading.
+  const runnerBoundary=/<(?:div|section)\b[^>]*\bclass=["'][^"']*(?:section-title|card|panel|runner-panel)[^"']*["'][^>]*>\s*<h2(?:\s[^>]*)?>\s*出走馬(?:・結果)?\s*<\/h2>|<section\b[^>]*\b(?:id=["']official-runners["']|data-race-panel=["']horses["'])[^>]*>|<section\b[^>]*\bclass=["']runner-table[^"']*["'][^>]*>|<h2(?:\s[^>]*)?>\s*出走馬(?:・結果)?\s*<\/h2>|<div\b[^>]*\bclass=["']runner-table[^"']*["'][^>]*>/i.exec(tail);
+  if(!runnerBoundary){
+    // No runner section: only insert directly after the known bets heading's
+    // notice/panel, never guess a placement at the end of the document.
+    return html;
+  }
+  const boundary=after+runnerBoundary.index;
+  const renamed=body.slice(0,current.index)+'<h2>現行モデルの買い目</h2>'+body.slice(after,boundary);
+  return html.slice(0,from)+renamed+panel+body.slice(boundary)+html.slice(end);
 }
 export async function addCase95Comparison(response:Response,request:Request,env:Env,home:boolean):Promise<Response>{
   if(response.status!==200||!response.headers.get("content-type")?.includes("text/html"))return response;
@@ -127,6 +149,6 @@ export async function addCase95Comparison(response:Response,request:Request,env:
     html=inlineBets(html,panel);
   }
   html=html.replace("</head>",CSS+"</head>");
-  const headers=new Headers(response.headers);headers.delete("content-length");headers.set("x-race-case95-model",CASE95_ID);headers.set("x-race-case95-ui","compact-inline-v3");
+  const headers=new Headers(response.headers);headers.delete("content-length");headers.set("x-race-case95-model",CASE95_ID);headers.set("x-race-case95-ui","compact-inline-v4");
   return new Response(html,{status:response.status,statusText:response.statusText,headers});
 }
