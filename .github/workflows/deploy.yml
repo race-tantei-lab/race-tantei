@@ -176,13 +176,16 @@ jobs:
           # The verified 2026-12-12 first publication contained all 36 races.
           # Confirm the real production HTML rather than just a fixture.
           if [ "$(TZ=Asia/Tokyo date +%F)" = 2026-12-12 ]; then
-            curl -fsS "$base/races/?date=2026-12-12&_rt_case95=${GITHUB_RUN_ID}" -o /tmp/case95-live-home.html
+            curl -fsS -D /tmp/case95-card-head "$base/races/?date=2026-12-12&_rt_case95=${GITHUB_RUN_ID}" -o /tmp/case95-live-home.html
+            grep -qi '^x-race-case95-card-ui: v1' /tmp/case95-card-head
+            curl -fsS "$base/api/public/case95-selection?date=2026-12-12" -o /tmp/case95-selection.json
             python - <<'PY'
-          import re
+          import json
           s=open('/tmp/case95-live-home.html').read()
-          assert '新モデルの選定レース（確定 36R）' in s,'CASE95_LIVE_COUNT'
-          ids=set(re.findall(r'href="/races/(2026-12-12-[a-z0-9-]+-\d{2})#case95-bets"',s))
-          assert len(ids)==36,('CASE95_LIVE_LINK_COUNT',len(ids))
+          assert 'case95-card-models' in s and '新モデルの選定レース（確定' not in s,'CASE95_DUPLICATE_LIST'
+          data=json.load(open('/tmp/case95-selection.json'))
+          ids=set(data['raceIds'])
+          assert data['available'] and len(ids)==36,('CASE95_LIVE_COUNT',len(ids))
           open('/tmp/case95-live-first','w').write(sorted(ids)[0])
           print('CASE95_LIVE_HOME_36_CONFIRMED')
           PY
