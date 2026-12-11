@@ -122,6 +122,7 @@ def main():
     date=now.astimezone(dt.timezone(dt.timedelta(hours=9))).date().isoformat()
     require(date>"2026-12-06","DATE_BEFORE_ARCHIVE")
     require(max(days)=="2026-12-06","HISTORICAL_DATE_BOUND")
+    observed=dt.datetime.now(dt.timezone.utc)
     recent=read_d1("2026-12-07",date)
     today=recent[date]
     # Do not silently drop a missing race or filter by the old model selection.
@@ -175,7 +176,7 @@ def main():
                      "startAt":start_time(date,r["startTimeJst"]).isoformat()})
     with a.features.open("xb") as f:np.savez_compressed(f,X=X[future],mask=mask[future],horse=horse[future],race_ids=ids[future])
     a.inventory.write_text(json.dumps({"modelId":inference.MODEL,"basis":"pre_race_feature_snapshot","date":date,
-        "observedAt":now.isoformat(),"featureSha256":hashlib.sha256(a.features.read_bytes()).hexdigest(),
+        "observedAt":observed.isoformat(),"featureSha256":hashlib.sha256(a.features.read_bytes()).hexdigest(),
         "races":rows,"allScheduledRaceIds":sorted(byid),"missedRaceIds":sorted(set(byid)-{r["raceId"] for r in rows}),
         "historicalParityRaces":len(sample),"allRaceSelection":True},ensure_ascii=False),encoding="utf8")
     print("CASE95_FEATURE_PARITY",len(sample),"future",len(rows),"scheduled",len(byid),flush=True)
