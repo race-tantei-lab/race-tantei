@@ -58,7 +58,7 @@ async function liveSelection(env:Env,request:Request):Promise<string>{
   if(!env.DB)return "";
   const today=new Date(Date.now()+9*3600000).toISOString().slice(0,10);
   const date=new URL(request.url).searchParams.get("date")??today;
-  if(!/^20\\d{2}-\\d{2}-\\d{2}$/.test(date)||date<="2026-12-06")return "";
+  if(!/^20\d{2}-\d{2}-\d{2}$/.test(date)||date<="2026-12-06")return "";
   try{
     const prefix="case95:locked:"+date+"-";
     const rows=await env.DB.prepare("SELECT state_key AS key,state_value AS value FROM rt_system_state WHERE state_key>=? AND state_key<? ORDER BY state_key LIMIT 48").bind(prefix,prefix+"~").all<{key:string,value:string}>();
