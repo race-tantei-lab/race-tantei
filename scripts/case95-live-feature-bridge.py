@@ -52,20 +52,26 @@ def read_d1(lo,hi):
         total+=p.get("meta",{}).get("rows_read",0)
         require(len(rows)<cap and total<=30000,"READ_BOUND")
         return rows
-    rr=select("""SELECT race_id AS raceId,race_date AS raceDate,venue,meeting_no AS meetingNo,
+    today=hi
+    rr=[];prior=[]
+    start=dt.date.fromisoformat(lo);end=dt.date.fromisoformat(hi)
+    while start<end:
+        stop=min(start+dt.timedelta(days=7),end)
+        a,b=start.isoformat(),stop.isoformat()
+        rr+=select("""SELECT race_id AS raceId,race_date AS raceDate,venue,meeting_no AS meetingNo,
         meeting_day AS meetingDay,race_no AS raceNo,status,race_name AS raceName,conditions,surface,
         distance_m AS distanceM,weather,track_condition AS trackCondition,direction,
         start_time_jst AS startTimeJst,refund_horse_nos_json AS refunds
         FROM rt_races WHERE race_id>=? AND race_id<? ORDER BY race_id LIMIT 400""",
-        [lo+"-",hi+"-"],400)
-    today=hi
-    prior=select("""SELECT u.race_id AS rid,u.horse_no AS horseNo,u.frame_no AS frameNo,
+        [a+"-",b+"-"],400)
+        prior+=select("""SELECT u.race_id AS rid,u.horse_no AS horseNo,u.frame_no AS frameNo,
         u.horse_name AS horseName,u.sex_age AS sexAge,u.assigned_weight AS assignedWeight,u.jockey,u.trainer,
         u.horse_weight AS horseWeight,u.weight_change AS weightChange,u.popularity,u.win_odds AS winOdds,
         u.runner_status AS runnerStatus,z.finish_position AS finishPosition,z.time_text AS timeText,z.final3f
         FROM rt_runners u LEFT JOIN rt_results z ON z.race_id=u.race_id AND z.horse_no=u.horse_no
         WHERE u.race_id>=? AND u.race_id<? ORDER BY u.race_id,u.horse_no LIMIT 6000""",
-        [lo+"-",today+"-"],6000)
+        [a+"-",b+"-"],6000)
+        start=stop
     # Fetch today's entries separately, without joining the outcome table.
     next_date=(dt.date.fromisoformat(today)+dt.timedelta(days=1)).isoformat()
     live=select("""SELECT u.race_id AS rid,u.horse_no AS horseNo,u.frame_no AS frameNo,
