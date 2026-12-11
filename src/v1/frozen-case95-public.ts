@@ -34,7 +34,7 @@ function pending(){return '<p class="model95-note">新モデルの発走前確�
 async function liveRace(env:Env,id:string):Promise<Race|null>{
   if(id.slice(0,10)<="2026-12-06"||!env.DB)return null;
   try{
-    const row=await env.DB.prepare("SELECT state_value AS value FROM rt_system_state WHERE state_key=?").bind("case95:locked:"+id).first<{value:string}>();
+    const row=await env.DB.prepare("SELECT l.state_value AS value,s.state_value AS settlement FROM rt_system_state l LEFT JOIN rt_system_state s ON s.state_key=\'case95:settled:\'||substr(l.state_key,15) WHERE l.state_key=?").bind("case95:locked:"+id).first<{value:string;settlement?:string|null}>();
     if(!row)return null;
     const r=JSON.parse(row.value) as Race & {modelId:string};
     if(r.modelId!==CASE95_ID||r.raceId!==id||r.basis!=="live_locked"||r.stakeYen!==2000||
@@ -42,6 +42,12 @@ async function liveRace(env:Env,id:string):Promise<Race|null>{
        !Number.isFinite(Date.parse(r.startAt))||Date.parse(r.lockedAt)>Date.parse(r.startAt)-900000||
        !Array.isArray(r.tickets)||!r.tickets.length||r.tickets.some(t=>!Number.isInteger(t.stakeYen)||t.stakeYen<100||t.stakeYen%100!==0)||
        r.tickets.reduce((s,t)=>s+t.stakeYen,0)!==2000)return null;
+    r.returnYen=null;
+    if(row.settlement){
+      const s=JSON.parse(row.settlement);
+      if(s.modelId===CASE95_ID&&s.raceId===id&&s.lockedAt===r.lockedAt&&s.stakeYen===2000&&
+        Number.isSafeInteger(s.returnYen)&&s.returnYen>=0)r.returnYen=s.returnYen;
+    }
     return r;
   }catch{return null;}
 }
@@ -79,11 +85,24 @@ async function liveSelection(env:Env,request:Request):Promise<string>{
     return '<details class="model95-box"><summary>新モデルの選定レース（確定 '+[...groups.values()].reduce((s,a)=>s+a.length,0)+'R）</summary>'+(body||'<p class="model95-note">発走前確定記録はまだありません。</p>')+'</details>';
   }catch{return "";}
 }
-function compactRoi(s:Summary|null){
+let liveRoiCache:{expires:number;html:string}|null=null;
+async function liveRoi(env:Env):Promise<string>{
+  if(!env.DB)return "";
+  if(liveRoiCache&&liveRoiCache.expires>Date.now())return liveRoiCache.html;
+  try{
+    const row=await env.DB.prepare("SELECT state_value AS value FROM rt_system_state WHERE state_key=?").bind("case95:summary").first<{value:string}>();
+    const v=row?JSON.parse(row.value):{modelId:CASE95_ID,n:0,stake:0,payout:0};
+    if(v.modelId!==CASE95_ID)return "";
+    if(!v||v.n>10000||v.stake!==2000*v.n||!Number.isSafeInteger(v.payout)||v.payout<0)return "";
+    const html='<div class="model95-compact-row"><span>新モデル・本番<small>精算済み '+v.n+'R</small></span><strong>'+(v.stake?pct(100*v.payout/v.stake):"未集計")+'</strong></div>';
+    liveRoiCache={expires:Date.now()+600000,html};return html;
+  }catch{return "";}
+}
+function compactRoi(s:Summary|null,live:string=""){
  return '<div id="dual-model-roi" class="model95-box">'+
  '<div class="model95-compact-row"><span>現行モデル<small id="model95-current-basis">10年の過去検証</small></span><strong id="model95-current-roi">431.65%</strong></div>'+
  '<div class="model95-compact-row"><span>新モデル<small>過去検証（本番成績とは別）</small></span><strong>'+(s?pct(s.roiPct):"取得できません")+'</strong></div>'+
- '<p class="model95-note">新モデルは全期間適合の事後検証（払戻未照合あり）。将来の利益を保証しません。</p>'+
+ live+'<p class="model95-note">新モデルは全期間適合の事後検証（払戻未照合あり）。将来の利益を保証しません。</p>'+
  (s?'<div id="case95-periods" class="model95-periods">'+periodTable('新モデルの年別回収率',s.annual)+periodTable('新モデルの月別回収率',s.monthly)+'</div>':'')+'</div>';
 }
 const ROI_SCRIPT='<script>(()=>{const fold=document.getElementById("roi-fold");if(!fold)return;let loaded=false,loading=false;function refresh(){if(!fold.open||loaded||loading)return;loading=true;fetch("/api/public/cumulative-performance").then(r=>r.ok?r.json():null).then(x=>{let v=x?.total?.roiPct;if(x?.ok===true&&typeof v==="number"&&Number.isFinite(v)){const value=document.getElementById("model95-current-roi"),basis=document.getElementById("model95-current-basis");if(value&&basis){value.textContent=v.toLocaleString("ja-JP",{minimumFractionDigits:2,maximumFractionDigits:2})+"%";basis.textContent="過去検証＋本番（ライト）";loaded=true}}}).catch(()=>{}).finally(()=>{loading=false})}fold.addEventListener("toggle",refresh);if(["#dual-model-roi","#roi-fold","#case95-periods"].includes(location.hash))fold.open=true;refresh()})()</script>';
@@ -180,7 +199,7 @@ export async function addCase95Comparison(response:Response,request:Request,env:
   if(!html.includes("</head>")||!html.includes("</main>"))return new Response(html,response);
   if(home){
     const s=await asset<Summary>(env,request,"summary.json");
-    html=insertCompactRoi(html,compactRoi(s)).replace("</body>",ROI_SCRIPT+"</body>");
+    html=insertCompactRoi(html,compactRoi(s,await liveRoi(env))).replace("</body>",ROI_SCRIPT+"</body>");
     const selection=await liveSelection(env,request);
     if(selection)html=html.replace("</main>",selection+"</main>");
   }else if(race){

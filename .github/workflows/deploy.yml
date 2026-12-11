@@ -173,6 +173,24 @@ jobs:
           curl -fsS -D /tmp/case95-redirect.headers -o /dev/null "$base/case95/races/2026-12-13-hanshin-01"
           grep -qi '^location: /races/2026-12-13-hanshin-01#case95-bets' /tmp/case95-redirect.headers
           echo CASE95_INLINE_PRODUCTION_OK
+          # The verified 2026-12-12 first publication contained all 36 races.
+          # Confirm the real production HTML rather than just a fixture.
+          if [ "$(TZ=Asia/Tokyo date +%F)" = 2026-12-12 ]; then
+            curl -fsS "$base/races/?date=2026-12-12&_rt_case95=${GITHUB_RUN_ID}" -o /tmp/case95-live-home.html
+            python - <<'PY'
+          import re
+          s=open('/tmp/case95-live-home.html').read()
+          assert '新モデルの選定レース（確定 36R）' in s,'CASE95_LIVE_COUNT'
+          ids=set(re.findall(r'href="/races/(2026-12-12-[a-z0-9-]+-\d{2})#case95-bets"',s))
+          assert len(ids)==36,('CASE95_LIVE_LINK_COUNT',len(ids))
+          open('/tmp/case95-live-first','w').write(sorted(ids)[0])
+          print('CASE95_LIVE_HOME_36_CONFIRMED')
+          PY
+            curl -fsS "$base/races/$(cat /tmp/case95-live-first)?_rt_case95=${GITHUB_RUN_ID}" -o /tmp/case95-live-first.html
+            grep -q '発走前確定の買い目' /tmp/case95-live-first.html
+            grep -q '2,000円' /tmp/case95-live-first.html
+            echo CASE95_LIVE_DETAIL_CONFIRMED
+          fi
       - name: Verify daily performance arithmetic against production D1
         run: python3 scripts/verify-daily-performance-production.py
         env:

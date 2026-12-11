@@ -7,6 +7,7 @@ import {addVenuePeriodExplorer,foldRoiDisplay} from "./v1/venue-period-ui.js";
 import {addNextRacePreview} from "./v1/next-race-preview.js";
 import type { Env } from "./v1/types.js";
 import {case95Route,addCase95Comparison} from "./v1/frozen-case95-public.js";
+import {settleCase95IfDue} from "./v1/case95-live-settlement.js";
 
 type SnapshotRace = {
   raceId: string;
@@ -496,6 +497,11 @@ export default {
     }catch(error){
       console.error("VENUE_MONTH_YEAR_ROI_RECONCILE_FAILED",error);
     }
+
+    try {
+      const count=await settleCase95IfDue(env,now);
+      if(count)console.log("CASE95_SETTLED",count);
+    }catch(error){console.error("CASE95_SETTLEMENT_FAILED",error);}
 
     if (baseFailure) throw baseFailure;
   },
