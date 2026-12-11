@@ -1,8 +1,6 @@
 name: Case95 independent runtime read-only verification
 on:
-  push:
-    branches: [fix/case95-independent-runtime-20261212]
-    paths: ['scripts/case95-*.py', '.github/workflows/case95-independent-runtime-check.yml']
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
