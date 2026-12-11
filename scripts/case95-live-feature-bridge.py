@@ -25,7 +25,7 @@ def patched_builder(fn, target, mechanism):
     for node in ast.walk(tree):
         if isinstance(node,ast.BoolOp) and isinstance(node.op,ast.Or):
             for i,v in enumerate(node.values):
-                if ast.unparse(v).startswith("not any(prior.num(x.get('finishPosition')) == 1"):
+                if ast.dump(v)==ast.dump(ast.parse("not any(prior.num(x.get('finishPosition'))==1 for x in results.values())",mode="eval").body):
                     node.values[i]=ast.BoolOp(op=ast.And(),values=[
                         ast.Compare(left=ast.Name(id="date",ctx=ast.Load()),ops=[ast.NotEq()],
                                     comparators=[ast.Constant(target)]),v])
