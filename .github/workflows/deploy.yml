@@ -93,6 +93,11 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      - name: Verify inline dual-model UI before production
+        run: |
+          npm run build:test
+          node dist-test/tests/case95-public-tests.js
+
       - name: Resolve expected deployed UI version
         run: python3 scripts/resolve-public-ui-version.py --github-env
 
@@ -127,14 +132,20 @@ jobs:
           done
           test "$ok" = '1'
 
-      - name: Verify separate Case95 public model
+      - name: Verify both models on the original production pages
         run: |
           base='https://race-tantei-phase0.race-tantei.workers.dev'
-          curl -fsS "$base/case95?date=2026-12-06&_rt=${GITHUB_RUN_ID}" -o /tmp/case95.html
-          grep -q '過去検証の買い目' /tmp/case95.html
-          grep -q '1,450.42%' /tmp/case95.html
-          grep -q '現行モデル' /tmp/case95.html
-          grep -q 'dual-model-roi' /tmp/home.html
+          curl -fsS "$base/?_rt_inline=${GITHUB_RUN_ID}" -o /tmp/case95-home.html
+          grep -q 'dual-model-roi' /tmp/case95-home.html
+          grep -q '1,450.42%' /tmp/case95-home.html
+          grep -q '新モデルの月別回収率' /tmp/case95-home.html
+          curl -fsS -D /tmp/case95-detail.headers "$base/races/2026-12-13-hanshin-01?_rt_inline=${GITHUB_RUN_ID}" -o /tmp/case95-detail.html
+          grep -qi 'x-race-case95-ui: inline-dual-model-v2' /tmp/case95-detail.headers
+          grep -q 'id="case95-bets"' /tmp/case95-detail.html
+          ! grep -q 'href="/case95/races/' /tmp/case95-detail.html
+          curl -fsS -D /tmp/case95-redirect.headers -o /dev/null "$base/case95/races/2026-12-13-hanshin-01"
+          grep -qi '^location: /races/2026-12-13-hanshin-01#case95-bets' /tmp/case95-redirect.headers
+          echo CASE95_INLINE_PRODUCTION_OK
       - name: Verify daily performance arithmetic against production D1
         run: python3 scripts/verify-daily-performance-production.py
         env:
