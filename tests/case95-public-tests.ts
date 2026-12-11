@@ -8,7 +8,7 @@ async function run(){
  const env={ASSETS:{async fetch(req:Request){return Response.json(req.url.endsWith("summary.json")?summary:month);}}} as unknown as Env;
  const base=()=>new Response('<html><head></head><body><main><nav class="race-detail-tabs" data-race-tabs>original tabs</nav><details class="roi-collapse" id="roi-fold"><summary>回収率を見る<small class="roi-collapse-sub">競馬場ごとの月別・年別</small></summary><div class="roi-collapse-body">existing ROI</div></details><section class="original-bets" data-race-panel="bets"><section>existing tickets</section></section><section data-race-panel="reason" hidden>original reasons</section><section data-race-panel="horses" hidden>original runners</section></main></body></html>',{headers:{"content-type":"text/html","x-race-ui-version":"old"}});
  const home=await addCase95Comparison(base(),new Request("https://x/"),env,true);
- const h=await home.text();check(h.includes("existing ROI")&&h.includes("existing tickets")&&h.includes("1,450.42%")&&h.includes("過去検証・本番未稼働")&&h.includes("新モデルの月別回収率"),"home separation");check(home.headers.get("x-race-ui-version")==="old","preserve header");check(!h.includes('href="/case95'),"no standalone navigation");
+ const h=await home.text();check(h.includes("existing ROI")&&h.includes("existing tickets")&&h.includes("1,450.42%")&&h.includes("過去検証（本番成績とは別）")&&h.includes("新モデルの月別回収率"),"home separation");check(home.headers.get("x-race-ui-version")==="old","preserve header");check(!h.includes('href="/case95'),"no standalone navigation");
  const fold=h.indexOf('<details class="roi-collapse" id="roi-fold">');const panel=h.indexOf('id="dual-model-roi"');check(fold>=0&&panel>h.indexOf("</summary>",fold)&&panel<h.indexOf("existing ROI")&&!h.includes("model95-grid"),"compact collapsed home");
  const fallback=await addCase95Comparison(new Response('<html><head></head><body><main>race list</main></body></html>',{headers:{"content-type":"text/html"}}),new Request("https://x/"),env,true);const fb=await fallback.text();check(fb.indexOf('id="roi-fold"')<fb.indexOf('id="dual-model-roi"')&&fb.includes("race list"),"fallback closed disclosure");
  const detail=await addCase95Comparison(base(),new Request("https://x/races/"+raceId),env,false);
@@ -21,7 +21,16 @@ async function run(){
  const legacy=await case95Route(new Request("https://x/case95?date=2026-12-06"),env);
  check(legacy?.status===302&&legacy.headers.get("location")==="/races/?date=2026-12-06#dual-model-roi","old list redirects");
  const future=await addCase95Comparison(base(),new Request("https://x/races/2026-12-13-hanshin-01"),env,false);
- const f=await future.text();check(f.includes("existing tickets")&&f.includes("自動予想は未稼働です")&&!f.includes("<td>単勝</td><td>7</td>"),"future fail closed");
+ const f=await future.text();check(f.includes("existing tickets")&&f.includes("新モデルの発走前確定買い目はまだありません")&&!f.includes("<td>単勝</td><td>7</td>"),"future fail closed");
+ const liveId="2026-12-13-hanshin-01";
+ const liveRow={modelId:CASE95_ID,raceId:liveId,rankModel:"direct_cash100",ticketRule:"単勝1",tickets:[{betType:"単勝",combination:"8",stakeYen:2000}],stakeYen:2000,returnYen:null,basis:"live_locked",lockedAt:"2026-12-13T08:30:00+09:00",startAt:"2026-12-13T09:00:00+09:00"};
+ let state=liveRow;
+ const liveEnv={...env,DB:{prepare(sql:string){check(sql.includes("rt_system_state"),"isolated read");return {bind(key:string){check(key==="case95:locked:"+liveId,"isolated key");return {async first(){return {value:JSON.stringify(state)}}}}}}}} as unknown as Env;
+ const livePage=await addCase95Comparison(base(),new Request("https://x/races/"+liveId),liveEnv,false);
+ const lh=await livePage.text();check(lh.includes("発走前確定の買い目")&&lh.includes("<td>単勝</td><td>8</td>")&&lh.includes("払戻未確定")&&lh.includes("existing tickets")&&!lh.includes("<td>単勝</td><td>7</td>"),"independent locked record");
+ state={...liveRow,lockedAt:"2026-12-13T08:59:00+09:00"};
+ const late=await addCase95Comparison(base(),new Request("https://x/races/"+liveId),liveEnv,false);
+ check(!(await late.text()).includes("<td>単勝</td><td>8</td>"),"late record excluded");
  const plainHtml='<html><head></head><body><main><section class="hero"><h1>1R 2歳未勝利</h1></section><div class="section-title"><h2>買い目</h2><span class="status pending">判定中</span></div><div class="notice">買い目対象になった場合は09:45までに確定</div><div class="section-title"><h2>出走馬</h2><span class="muted">0頭</span></div><div class="runner-table"><table><thead><tr><th>馬番</th></tr></thead><tbody></tbody></table></div></main></body></html>';
  const plain=await addCase95Comparison(new Response(plainHtml,{headers:{"content-type":"text/html"}}),new Request("https://x/races/2026-12-13-hanshin-01"),env,false);
  const ph=await plain.text();
