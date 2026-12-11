@@ -1,0 +1,87 @@
+import type {Env} from "./types.js";
+
+export const CASE95_LIVE_MODEL = "RT-20261208-CASE95-W12";
+const MARKETS = ["単勝","ワイド","馬連","馬単","3連複","3連単"] as const;
+type Ticket={betType:string;combination:string;stakeYen:number};
+type Locked={modelId:string;raceId:string;basis:string;lockedAt:string;startAt:string;stakeYen:number;tickets:Ticket[]};
+type Pay={betType:string;combination:string;payoutYen:number};
+type Settlement={modelId:string;raceId:string;lockedAt:string;stakeYen:number;returnYen:number;settledAt:string};
+type JoinRow={key:string;value:string;status:string;refunds:string|null;betType:string|null;combination:string|null;payoutYen:number|null};
+function canonical(bt:string,c:string):string{
+  const nums=c.split("-").map(Number);
+  if(nums.some(n=>!Number.isInteger(n)||n<1||n>18)||new Set(nums).size!==nums.length)return "";
+  const size=bt==="単勝"?1:bt==="3連複"||bt==="3連単"?3:2;
+  if(nums.length!==size)return "";
+  return (["ワイド","馬連","3連複"].includes(bt)?nums.sort((a,b)=>a-b):nums).join("-");
+}
+export function case95Return(locked:Locked,status:string,refunds:number[],pays:Pay[]):number|null{
+  if(locked.modelId!==CASE95_LIVE_MODEL||locked.basis!=="live_locked"||locked.stakeYen!==2000||
+    !Number.isFinite(Date.parse(locked.lockedAt))||!Number.isFinite(Date.parse(locked.startAt))||
+    Date.parse(locked.lockedAt)>Date.parse(locked.startAt)-900000||!Array.isArray(locked.tickets)||!locked.tickets.length||
+    locked.tickets.some(t=>!MARKETS.includes(t.betType as typeof MARKETS[number])||!canonical(t.betType,t.combination)||
+      !Number.isInteger(t.stakeYen)||t.stakeYen<100||t.stakeYen%100!==0)||
+    locked.tickets.reduce((s,t)=>s+t.stakeYen,0)!==2000)return null;
+  if(["cancelled","canceled"].includes(status))return 2000;
+  if(status!=="finished"||!Array.isArray(refunds)||refunds.some(h=>!Number.isInteger(h)||h<1||h>18))return null;
+  const byMarket=new Set<string>(),m=new Map<string,number>();
+  for(const p of pays){
+    if(!MARKETS.includes(p.betType as typeof MARKETS[number]))continue;
+    const c=canonical(p.betType,p.combination);
+    if(!c||!Number.isInteger(p.payoutYen)||p.payoutYen<=0)return null;
+    const k=p.betType+":"+c;
+    if(m.has(k)&&m.get(k)!==p.payoutYen)return null;
+    m.set(k,p.payoutYen);byMarket.add(p.betType);
+  }
+  // Missing markets are not losing bets. Require official positive payouts
+  // for every non-refunded market in this ticket portfolio before settlement.
+  let total=0;
+  for(const t of locked.tickets){
+    if(t.combination.split("-").map(Number).some(n=>refunds.includes(n))){total+=t.stakeYen;continue;}
+    if(!byMarket.has(t.betType))return null;
+    total+=(m.get(t.betType+":"+canonical(t.betType,t.combination))??0)*(t.stakeYen/100);
+  }
+  return Number.isSafeInteger(total)&&total>=0?total:null;
+}
+export async function settleCase95IfDue(env:Env,now=new Date()):Promise<number>{
+  // One bounded daily pass within the existing public Worker's schedule.
+  const jst=new Date(now.getTime()+9*3600000);
+  if(jst.getUTCHours()!==19||jst.getUTCMinutes()!==5)return 0;
+  const today=jst.toISOString().slice(0,10);
+  if(today<"2026-12-12")return 0;
+  const lower=new Date(jst.getTime()-7*86400000).toISOString().slice(0,10);
+  const a="case95:locked:"+lower+"-",b="case95:locked:"+today+"-~";
+  // Single bounded indexed range, joined by primary keys. No old-model writes.
+  const q=await env.DB.prepare(`WITH pending AS (
+    SELECT l.state_key AS key,l.state_value AS value
+    FROM rt_system_state l
+    LEFT JOIN rt_system_state s ON s.state_key='case95:settled:'||substr(l.state_key,15)
+    WHERE l.state_key>=? AND l.state_key<? AND s.state_key IS NULL
+    ORDER BY l.state_key LIMIT 300)
+    SELECT l.key,l.value,r.status,r.refund_horse_nos_json AS refunds,
+      p.bet_type AS betType,p.combination,p.payout_yen AS payoutYen
+    FROM pending l JOIN rt_races r ON r.race_id=substr(l.key,15)
+    LEFT JOIN rt_payouts p ON p.race_id=r.race_id
+    WHERE r.status IN ('finished','cancelled','canceled')
+    ORDER BY l.key LIMIT 10000`).bind(a,b).all<JoinRow>();
+  if(q.results.length>=10000)throw new Error("CASE95_SETTLEMENT_READ_CAP");
+  const groups=new Map<string,JoinRow[]>();
+  for(const r of q.results){const rows=groups.get(r.key)??[];rows.push(r);groups.set(r.key,rows);}
+  const stmts:D1PreparedStatement[]=[];
+  for(const [key,rows] of groups){
+    try{
+      const locked=JSON.parse(rows[0].value) as Locked;
+      if(key!=="case95:locked:"+locked.raceId)continue;
+      const refunds=JSON.parse(rows[0].refunds??"[]") as number[];
+      const pays=rows.filter(r=>r.betType!==null&&r.combination!==null&&r.payoutYen!==null)
+        .map(r=>({betType:r.betType!,combination:r.combination!,payoutYen:r.payoutYen!}));
+      const ret=case95Return(locked,rows[0].status,refunds,pays);
+      if(ret===null)continue;
+      const record:Settlement={modelId:CASE95_LIVE_MODEL,raceId:locked.raceId,lockedAt:locked.lockedAt,
+        stakeYen:locked.stakeYen,returnYen:ret,settledAt:now.toISOString()};
+      stmts.push(env.DB.prepare("INSERT INTO rt_system_state(state_key,state_value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(state_key) DO NOTHING")
+        .bind("case95:settled:"+locked.raceId,JSON.stringify(record)));
+    }catch{continue;}
+  }
+  for(let i=0;i<stmts.length;i+=40)await env.DB.batch(stmts.slice(i,i+40));
+  return stmts.length;
+}
