@@ -158,8 +158,17 @@ jobs:
           print('CASE95_COMPACT_HOME_OK')
           PY
           curl -fsS -D /tmp/case95-detail.headers "$base/races/2026-12-13-hanshin-01?_rt_inline=${GITHUB_RUN_ID}" -o /tmp/case95-detail.html
-          grep -qi 'x-race-case95-ui: compact-inline-v3' /tmp/case95-detail.headers
+          grep -qi 'x-race-case95-ui: compact-inline-v4' /tmp/case95-detail.headers
           grep -q 'id="case95-bets"' /tmp/case95-detail.html
+          python - <<'PY'
+          import re
+          s=open('/tmp/case95-detail.html').read()
+          old=s.find('現行モデルの買い目')
+          new=s.find('id="case95-bets"')
+          runners=re.search(r'<h2(?:\s[^>]*)?>\s*出走馬(?:・結果)?\s*</h2>',s)
+          assert runners and 0<=old<new<runners.start(), 'BUY_SECTIONS_MUST_PRECEDE_RUNNERS'
+          print('CASE95_BETS_BEFORE_RUNNERS_OK')
+          PY
           ! grep -q 'href="/case95/races/' /tmp/case95-detail.html
           curl -fsS -D /tmp/case95-redirect.headers -o /dev/null "$base/case95/races/2026-12-13-hanshin-01"
           grep -qi '^location: /races/2026-12-13-hanshin-01#case95-bets' /tmp/case95-redirect.headers

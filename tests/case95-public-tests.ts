@@ -22,8 +22,15 @@ async function run(){
  check(legacy?.status===302&&legacy.headers.get("location")==="/races/?date=2026-12-06#dual-model-roi","old list redirects");
  const future=await addCase95Comparison(base(),new Request("https://x/races/2026-12-13-hanshin-01"),env,false);
  const f=await future.text();check(f.includes("existing tickets")&&f.includes("自動予想は未稼働です")&&!f.includes("<td>単勝</td><td>7</td>"),"future fail closed");
- const plain=await addCase95Comparison(new Response('<html><head></head><body><main>legacy tickets</main></body></html>',{headers:{"content-type":"text/html"}}),new Request("https://x/races/"+raceId),env,false);
- check((await plain.text()).includes('legacy tickets<section class="model95-box" id="case95-bets"'),"older page fallback");
+ const plainHtml='<html><head></head><body><main><section class="hero"><h1>1R 2歳未勝利</h1></section><div class="section-title"><h2>買い目</h2><span class="status pending">判定中</span></div><div class="notice">買い目対象になった場合は09:45までに確定</div><div class="section-title"><h2>出走馬</h2><span class="muted">0頭</span></div><div class="runner-table"><table><thead><tr><th>馬番</th></tr></thead><tbody></tbody></table></div></main></body></html>';
+ const plain=await addCase95Comparison(new Response(plainHtml,{headers:{"content-type":"text/html"}}),new Request("https://x/races/2026-12-13-hanshin-01"),env,false);
+ const ph=await plain.text();
+ check(ph.indexOf("現行モデルの買い目")>=0&&ph.indexOf("09:45までに確定")<ph.indexOf('id="case95-bets"')&&ph.indexOf('id="case95-bets"')<ph.indexOf("<h2>出走馬</h2>")&&ph.includes('<div class="runner-table">'),"upcoming original renderer: both bets before runners");
+ const historical=plainHtml.replace("<h2>買い目</h2>","<h2>確定買い目</h2>").replace('<div class="section-title"><h2>出走馬</h2><span class="muted">0頭</span></div>','<section class="card"><h2>出走馬・結果</h2>').replace("</table></div></main>","</table></div></section></main>");
+ const historic=await addCase95Comparison(new Response(historical,{headers:{"content-type":"text/html"}}),new Request("https://x/races/"+raceId),env,false);
+ const hh=await historic.text();check(hh.indexOf("現行モデルの買い目")<hh.indexOf('id="case95-bets"')&&hh.indexOf('id="case95-bets"')<hh.indexOf('<section class="card"><h2>出走馬・結果</h2>'),"historical card before runners");
+ const unknown=await addCase95Comparison(new Response('<html><head></head><body><main>unknown detail</main></body></html>',{headers:{"content-type":"text/html"}}),new Request("https://x/races/"+raceId),env,false);
+ check(!(await unknown.text()).includes('id="case95-bets"'),"never append below unknown layout");
  const untouched=await case95Route(new Request("https://x/api/public/day"),env);check(untouched===null,"old API unchanged");
  console.log("CASE95_COMPACT_PUBLIC_UI_TESTS_OK");
 }
