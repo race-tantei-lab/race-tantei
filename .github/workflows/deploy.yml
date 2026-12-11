@@ -139,8 +139,26 @@ jobs:
           grep -q 'dual-model-roi' /tmp/case95-home.html
           grep -q '1,450.42%' /tmp/case95-home.html
           grep -q '新モデルの月別回収率' /tmp/case95-home.html
+          python - <<'PY'
+          from html.parser import HTMLParser
+          class Check(HTMLParser):
+              def __init__(self):super().__init__();self.depth=0;self.found=False;self.closed=False
+              def handle_starttag(self,tag,attrs):
+                  a=dict(attrs)
+                  if tag=='details':
+                      if a.get('id')=='roi-fold':
+                          assert 'open' not in a;self.depth=1;self.closed=True
+                      elif self.depth:self.depth+=1
+                  if a.get('id')=='dual-model-roi':
+                      assert self.depth>0,'large ROI block outside collapsed control'
+                      self.found=True
+              def handle_endtag(self,tag):
+                  if tag=='details' and self.depth:self.depth-=1
+          p=Check();p.feed(open('/tmp/case95-home.html').read());assert p.found and p.closed
+          print('CASE95_COMPACT_HOME_OK')
+          PY
           curl -fsS -D /tmp/case95-detail.headers "$base/races/2026-12-13-hanshin-01?_rt_inline=${GITHUB_RUN_ID}" -o /tmp/case95-detail.html
-          grep -qi 'x-race-case95-ui: inline-dual-model-v2' /tmp/case95-detail.headers
+          grep -qi 'x-race-case95-ui: compact-inline-v3' /tmp/case95-detail.headers
           grep -q 'id="case95-bets"' /tmp/case95-detail.html
           ! grep -q 'href="/case95/races/' /tmp/case95-detail.html
           curl -fsS -D /tmp/case95-redirect.headers -o /dev/null "$base/case95/races/2026-12-13-hanshin-01"
