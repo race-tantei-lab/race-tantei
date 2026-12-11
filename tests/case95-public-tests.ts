@@ -12,6 +12,16 @@ async function run(){
  const h=await home.text();check(h.includes("existing ROI")&&h.includes("existing tickets")&&h.includes("1,450.42%")&&h.includes("過去検証（本番成績とは別）")&&h.includes("新モデルの月別回収率"),"home separation");check(home.headers.get("x-race-ui-version")==="old","preserve header");check(!h.includes('href="/case95'),"no standalone navigation");
  const fold=h.indexOf('<details class="roi-collapse" id="roi-fold">');const panel=h.indexOf('id="dual-model-roi"');check(fold>=0&&panel>h.indexOf("</summary>",fold)&&panel<h.indexOf("existing ROI")&&!h.includes("model95-grid"),"compact collapsed home");
  const fallback=await addCase95Comparison(new Response('<html><head></head><body><main>race list</main></body></html>',{headers:{"content-type":"text/html"}}),new Request("https://x/"),env,true);const fb=await fallback.text();check(fb.indexOf('id="roi-fold"')<fb.indexOf('id="dual-model-roi"')&&fb.includes("race list"),"fallback closed disclosure");
+ const dayEnv={...env,DB:{prepare(){return {bind(){return {async all(){return {results:[{key:"case95:locked:2026-12-12-hanshin-01",value:JSON.stringify({modelId:CASE95_ID,raceId:"2026-12-12-hanshin-01",basis:"live_locked",stakeYen:2000,lockedAt:"2026-12-12T08:30:00+09:00",startAt:"2026-12-12T09:45:00+09:00"})}]}}},async first(){return null}}}}} as unknown as Env;
+ const raceHome=()=>new Response('<html><head></head><body><main><section class="navigator"><div id="races" class="race-rail"></div></section></main></body></html>',{headers:{"content-type":"text/html"}});
+ const ui=await addCase95Comparison(raceHome(),new Request("https://x/races/?date=2026-12-12"),dayEnv,true);
+ const uiHtml=await ui.text();
+ check(uiHtml.includes("case95-card-models")&&uiHtml.includes("2026-12-12-hanshin-01")&&!uiHtml.includes("新モデルの選定レース（確定")&&ui.headers.get("x-race-case95-card-ui")==="v1","single integrated card navigator");
+ const inline=uiHtml.match(/<script>\(function\(\)\{const initial=[\s\S]*?<\/script>/);
+ check(inline,"card script included");new Function(inline![0].slice(8,-9));
+ const api=await case95Route(new Request("https://x/api/public/case95-selection?date=2026-12-12"),dayEnv);
+ const selection=await api!.json() as {available:boolean;raceIds:string[]};
+ check(selection.available&&selection.raceIds.length===1&&selection.raceIds[0]==="2026-12-12-hanshin-01","independent selection API");
  const detail=await addCase95Comparison(base(),new Request("https://x/races/"+raceId),env,false);
  const d=await detail.text();const start=d.indexOf('data-race-panel="bets"'),end=d.indexOf('data-race-panel="reason"');
  check(start>=0&&start<d.indexOf('id="current-model-bets"')&&d.indexOf('existing tickets')<d.indexOf('id="case95-bets"')&&d.indexOf('id="case95-bets"')<end,"both inside original tab");
