@@ -10,7 +10,7 @@ const RANK_LABEL: Record<string,string> = {
   slow_pace:"スロー展開想定",fast_pace:"ハイペース想定",class_ability_cash:"相手関係・能力・収支重視"
 };
 type Ticket = {betType:string;combination:string;stakeYen:number};
-type Race = {raceId:string;rankModel:string;ticketRule:string;tickets:Ticket[];stakeYen:number;returnYen:number;basis:string};
+type Race = {raceId:string;rankModel:string;ticketRule:string;tickets:Ticket[];stakeYen:number;returnYen:number|null;basis:string;lockedAt?:string;startAt?:string};
 type Month = {modelId:string;month:string;races:Race[]};
 type Summary = {modelId:string;basis:string;start:string;end:string;raceCount:number;roiPct:number;exMaxRoiPct:number;stakeYen:number;returnYen:number;annual:Record<string,{roi_pct:number;stake_yen:number;payout_yen:number}>;monthly:Record<string,{roi_pct:number;stake_yen:number;payout_yen:number}>;liveStatus:string};
 type AssetEnv = Env & {ASSETS?:{fetch(request:Request):Promise<Response>}};
@@ -30,12 +30,26 @@ async function asset<T>(env:AssetEnv,request:Request,name:string):Promise<T|null
   }catch{return null;}
 }
 function caveat(){return '<p class="model95-note">過去検証の買い目・回収率は全期間の結果を用いて選んだ固定ルールの事後検証です。発走前に公開した買い目や実際の購入実績ではありません。払戻金額の全件独立照合は未完了であり、将来の収益性は保証されません。</p>';}
-function pending(){return '<p class="model95-note">自動予想は未稼働です。</p>';}
+function pending(){return '<p class="model95-note">新モデルの発走前確定買い目はまだありません。</p>';}
+async function liveRace(env:Env,id:string):Promise<Race|null>{
+  if(id.slice(0,10)<="2026-12-06"||!env.DB)return null;
+  try{
+    const row=await env.DB.prepare("SELECT state_value AS value FROM rt_system_state WHERE state_key=?").bind("case95:locked:"+id).first<{value:string}>();
+    if(!row)return null;
+    const r=JSON.parse(row.value) as Race & {modelId:string};
+    if(r.modelId!==CASE95_ID||r.raceId!==id||r.basis!=="live_locked"||r.stakeYen!==2000||
+       !r.lockedAt||!r.startAt||!Number.isFinite(Date.parse(r.lockedAt))||
+       !Number.isFinite(Date.parse(r.startAt))||Date.parse(r.lockedAt)>Date.parse(r.startAt)-900000||
+       !Array.isArray(r.tickets)||!r.tickets.length||r.tickets.some(t=>!Number.isInteger(t.stakeYen)||t.stakeYen<100||t.stakeYen%100!==0)||
+       r.tickets.reduce((s,t)=>s+t.stakeYen,0)!==2000)return null;
+    return r;
+  }catch{return null;}
+}
 function bets(r:Race){
   return '<div class="model95-row"><p class="model95-note">評価方法：'+esc(RANK_LABEL[r.rankModel]??r.rankModel)+'</p>'+
     '<div class="bet-table"><table><thead><tr><th>券種</th><th>組合せ</th><th>購入</th></tr></thead><tbody>'+
     r.tickets.map(t=>'<tr><td>'+esc(t.betType)+'</td><td>'+esc(t.combination)+'</td><td>'+yen(t.stakeYen)+'</td></tr>').join("")+'</tbody></table></div>'+
-    '<p>購入額 '+yen(r.stakeYen)+' ／ 保存済み払戻 '+yen(r.returnYen)+'</p></div>';
+    '<p>購入額 '+yen(r.stakeYen)+(r.returnYen===null?' ／ 払戻未確定':' ／ 保存済み払戻 '+yen(r.returnYen))+'</p></div>';
 }
 function periodTable(label:string,values:Summary["annual"]){
  return '<details><summary>'+esc(label)+'</summary><div style="overflow-x:auto"><table class="model95-table"><thead><tr><th>期間</th><th>回収率</th></tr></thead><tbody>'+Object.entries(values).map(([k,x])=>'<tr><td>'+esc(k)+'</td><td>'+pct(x.roi_pct)+'</td></tr>').join("")+'</tbody></table></div></details>';
@@ -43,7 +57,7 @@ function periodTable(label:string,values:Summary["annual"]){
 function compactRoi(s:Summary|null){
  return '<div id="dual-model-roi" class="model95-box">'+
  '<div class="model95-compact-row"><span>現行モデル<small id="model95-current-basis">10年の過去検証</small></span><strong id="model95-current-roi">431.65%</strong></div>'+
- '<div class="model95-compact-row"><span>新モデル<small>過去検証・本番未稼働</small></span><strong>'+(s?pct(s.roiPct):"取得できません")+'</strong></div>'+
+ '<div class="model95-compact-row"><span>新モデル<small>過去検証（本番成績とは別）</small></span><strong>'+(s?pct(s.roiPct):"取得できません")+'</strong></div>'+
  '<p class="model95-note">新モデルは全期間適合の事後検証（払戻未照合あり）。将来の利益を保証しません。</p>'+
  (s?'<div id="case95-periods" class="model95-periods">'+periodTable('新モデルの年別回収率',s.annual)+periodTable('新モデルの月別回収率',s.monthly)+'</div>':'')+'</div>';
 }
@@ -144,8 +158,8 @@ export async function addCase95Comparison(response:Response,request:Request,env:
     html=insertCompactRoi(html,compactRoi(s)).replace("</body>",ROI_SCRIPT+"</body>");
   }else if(race){
     const id=race[1];const m=await asset<Month>(env,request,id.slice(0,7)+".json");
-    const r=m?.races.find(x=>x.raceId===id);
-    const panel='<section class="model95-box" id="case95-bets"><div class="section-title"><h2>'+LABEL+'の買い目</h2></div>'+(r?'<p><b>過去検証の買い目</b></p>'+bets(r)+caveat():pending())+'</section>';
+    const historical=m?.races.find(x=>x.raceId===id);const live=historical?null:await liveRace(env,id);const r=historical??live;
+    const panel='<section class="model95-box" id="case95-bets"><div class="section-title"><h2>'+LABEL+'の買い目</h2></div>'+(r?(live?'<p><b>発走前確定の買い目</b></p><p class="model95-note">確定 '+esc(live.lockedAt)+'</p>'+bets(r):'<p><b>過去検証の買い目</b></p>'+bets(r)+caveat()):pending())+'</section>';
     html=inlineBets(html,panel);
   }
   html=html.replace("</head>",CSS+"</head>");
