@@ -6,7 +6,7 @@ type Ticket={betType:string;combination:string;stakeYen:number};
 type Locked={modelId:string;raceId:string;basis:string;lockedAt:string;startAt:string;stakeYen:number;tickets:Ticket[]};
 type Pay={betType:string;combination:string;payoutYen:number};
 type Settlement={modelId:string;raceId:string;lockedAt:string;stakeYen:number;returnYen:number;settledAt:string};
-type JoinRow={key:string;value:string;status:string;refunds:string|null;betType:string|null;combination:string|null;payoutYen:number|null};
+type JoinRow={key:string;value:string;status:string;refunds:string|null;positions:string;betType:string|null;combination:string|null;payoutYen:number|null};
 function canonical(bt:string,c:string):string{
   const nums=c.split("-").map(Number);
   if(nums.some(n=>!Number.isInteger(n)||n<1||n>18)||new Set(nums).size!==nums.length)return "";
@@ -14,7 +14,7 @@ function canonical(bt:string,c:string):string{
   if(nums.length!==size)return "";
   return (["ワイド","馬連","3連複"].includes(bt)?nums.sort((a,b)=>a-b):nums).join("-");
 }
-export function case95Return(locked:Locked,status:string,refunds:number[],pays:Pay[]):number|null{
+export function case95Return(locked:Locked,status:string,refunds:number[],pays:Pay[],positions:[number,number][]):number|null{
   if(locked.modelId!==CASE95_LIVE_MODEL||locked.basis!=="live_locked"||locked.stakeYen!==2000||
     !Number.isFinite(Date.parse(locked.lockedAt))||!Number.isFinite(Date.parse(locked.startAt))||
     Date.parse(locked.lockedAt)>Date.parse(locked.startAt)-900000||!Array.isArray(locked.tickets)||!locked.tickets.length||
@@ -32,8 +32,23 @@ export function case95Return(locked:Locked,status:string,refunds:number[],pays:P
     if(m.has(k)&&m.get(k)!==p.payoutYen)return null;
     m.set(k,p.payoutYen);byMarket.add(p.betType);
   }
-  // Missing markets are not losing bets. Require official positive payouts
-  // for every non-refunded market in this ticket portfolio before settlement.
+  // Match every official winning combination, including dead heats, to the
+  // completed result. An incomplete payout table must never count as a loss.
+  const sorted=positions.map(x=>x[1]).sort((a,b)=>a-b).slice(0,3);
+  if(sorted.length!==3||sorted[0]!==1||new Set(positions.map(x=>x[0])).size!==positions.length)return null;
+  const expected=new Map<string,Set<string>>(MARKETS.map(bt=>[bt,new Set<string>()]));
+  const add=(bt:string,hs:number[])=>expected.get(bt)!.add(canonical(bt,hs.join("-")));
+  const eligible=positions.filter(x=>x[1]<=sorted[2]);
+  for(const [a,pa] of eligible)for(const [b,pb] of eligible)for(const [d,pd] of eligible){
+    if(new Set([a,b,d]).size!==3||pa!==sorted[0]||pb!==sorted[1]||pd!==sorted[2])continue;
+    add("単勝",[a]);add("馬連",[a,b]);add("馬単",[a,b]);add("3連複",[a,b,d]);add("3連単",[a,b,d]);
+    add("ワイド",[a,b]);add("ワイド",[a,d]);add("ワイド",[b,d]);
+  }
+  for(const bt of MARKETS){
+    const want=expected.get(bt)!;
+    const have=[...m.keys()].filter(k=>k.startsWith(bt+":")).map(k=>k.slice(bt.length+1));
+    if(!want.size||have.length!==want.size||have.some(k=>!want.has(k)))return null;
+  }
   let total=0;
   for(const t of locked.tickets){
     if(t.combination.split("-").map(Number).some(n=>refunds.includes(n))){total+=t.stakeYen;continue;}
@@ -58,6 +73,7 @@ export async function settleCase95IfDue(env:Env,now=new Date()):Promise<number>{
     WHERE l.state_key>=? AND l.state_key<? AND s.state_key IS NULL
     ORDER BY l.state_key LIMIT 300)
     SELECT l.key,l.value,r.status,r.refund_horse_nos_json AS refunds,
+      (SELECT json_group_array(json_array(z.horse_no,z.finish_position)) FROM rt_results z WHERE z.race_id=r.race_id AND z.finish_position BETWEEN 1 AND 3) AS positions,
       p.bet_type AS betType,p.combination,p.payout_yen AS payoutYen
     FROM pending l JOIN rt_races r ON r.race_id=substr(l.key,15)
     LEFT JOIN rt_payouts p ON p.race_id=r.race_id
@@ -74,7 +90,7 @@ export async function settleCase95IfDue(env:Env,now=new Date()):Promise<number>{
       const refunds=JSON.parse(rows[0].refunds??"[]") as number[];
       const pays=rows.filter(r=>r.betType!==null&&r.combination!==null&&r.payoutYen!==null)
         .map(r=>({betType:r.betType!,combination:r.combination!,payoutYen:r.payoutYen!}));
-      const ret=case95Return(locked,rows[0].status,refunds,pays);
+      const ret=case95Return(locked,rows[0].status,refunds,pays,JSON.parse(rows[0].positions??"[]"));
       if(ret===null)continue;
       const record:Settlement={modelId:CASE95_LIVE_MODEL,raceId:locked.raceId,lockedAt:locked.lockedAt,
         stakeYen:locked.stakeYen,returnYen:ret,settledAt:now.toISOString()};
