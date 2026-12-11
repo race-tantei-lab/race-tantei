@@ -90,7 +90,9 @@ async function liveRoi(env:Env):Promise<string>{
   if(!env.DB)return "";
   if(liveRoiCache&&liveRoiCache.expires>Date.now())return liveRoiCache.html;
   try{
-    const v=await env.DB.prepare("SELECT COUNT(*) AS n,COALESCE(SUM(json_extract(state_value,'$.stakeYen')),0) AS stake,COALESCE(SUM(json_extract(state_value,'$.returnYen')),0) AS payout FROM (SELECT state_value FROM rt_system_state WHERE state_key>='case95:settled:' AND state_key<'case95:settled:~' LIMIT 10001)").first<{n:number;stake:number;payout:number}>();
+    const row=await env.DB.prepare("SELECT state_value AS value FROM rt_system_state WHERE state_key=?").bind("case95:summary").first<{value:string}>();
+    const v=row?JSON.parse(row.value):{modelId:CASE95_ID,n:0,stake:0,payout:0};
+    if(v.modelId!==CASE95_ID)return "";
     if(!v||v.n>10000||v.stake!==2000*v.n||!Number.isSafeInteger(v.payout)||v.payout<0)return "";
     const html='<div class="model95-compact-row"><span>新モデル・本番<small>精算済み '+v.n+'R</small></span><strong>'+(v.stake?pct(100*v.payout/v.stake):"未集計")+'</strong></div>';
     liveRoiCache={expires:Date.now()+600000,html};return html;
