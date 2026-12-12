@@ -6,7 +6,7 @@ export type Summary={modelId:string;n:number;stake:number;payout:number;asOf?:st
 export type Selection={date:string;available:boolean;raceIds:string[];returns?:Record<string,number>;hits?:Record<string,boolean>};
 export type Metric={races:number;stakeYen:number;returnYen:number;profitYen:number;roiPct:number|null;hitRaces:number};
 const metric=(races:number,stakeYen:number,returnYen:number,hitRaces=0):Metric=>({races,stakeYen,returnYen,profitYen:returnYen-stakeYen,roiPct:stakeYen?returnYen/stakeYen*100:null,hitRaces});
-const sumDays=(days:Day[])=>metric(...days.reduce((a,r)=>[a[0]+r[2],a[1]+r[3],a[2]+r[4],a[3]+r[5]],[0,0,0,0] as [number,number,number,number]));
+const sumDays=(days:Day[])=>{const a=days.reduce<[number,number,number,number]>((a,r)=>[a[0]+r[2],a[1]+r[3],a[2]+r[4],a[3]+r[5]],[0,0,0,0]);return metric(a[0],a[1],a[2],a[3]);};
 let cache:{until:number;db:D1Database;value:Summary|null}|null=null;
 export async function readCase95Summary(env:Env):Promise<Summary|null>{
  if(!env.DB)return null;
