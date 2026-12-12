@@ -58,12 +58,15 @@ export function case95Return(locked:Locked,status:string,refunds:number[],pays:P
   return Number.isSafeInteger(total)&&total>=0?total:null;
 }
 export async function settleCase95IfDue(env:Env,now=new Date()):Promise<number>{
-  // One bounded daily pass within the existing public Worker's schedule.
+  // Reuse the existing 5-minute public Worker, with a bounded current-day pass.
+  // The evening pass also recovers the preceding seven days.
   const jst=new Date(now.getTime()+9*3600000);
-  if(jst.getUTCHours()!==19||jst.getUTCMinutes()!==5)return 0;
+  const minute=jst.getUTCHours()*60+jst.getUTCMinutes();
+  const evening=minute===19*60+5;
+  if(!evening&&(minute<9*60+30||minute>18*60+30||minute%5!==0))return 0;
   const today=jst.toISOString().slice(0,10);
   if(today<"2026-12-12")return 0;
-  const lower=new Date(jst.getTime()-7*86400000).toISOString().slice(0,10);
+  const lower=evening?new Date(jst.getTime()-7*86400000).toISOString().slice(0,10):today;
   const a="case95:locked:"+lower+"-",b="case95:locked:"+today+"-~";
   // Single bounded indexed range, joined by primary keys. No old-model writes.
   const q=await env.DB.prepare(`WITH pending AS (
@@ -99,7 +102,8 @@ export async function settleCase95IfDue(env:Env,now=new Date()):Promise<number>{
     }catch{continue;}
   }
   for(let i=0;i<stmts.length;i+=40)await env.DB.batch(stmts.slice(i,i+40));
-  // Rebuild the isolated cumulative summary once daily, never on a browser request.
+  // Refresh only after new results or during evening reconciliation, never on browser requests.
+  if(!stmts.length&&!evening)return 0;
   const totals=await env.DB.prepare("SELECT COUNT(*) AS n,COALESCE(SUM(json_extract(state_value,'$.stakeYen')),0) AS stake,COALESCE(SUM(json_extract(state_value,'$.returnYen')),0) AS payout FROM (SELECT state_value FROM rt_system_state WHERE state_key>='case95:settled:' AND state_key<'case95:settled:~' LIMIT 10001)").first<{n:number;stake:number;payout:number}>();
   if(!totals||totals.n>10000||totals.stake!==2000*totals.n||!Number.isSafeInteger(totals.payout)||totals.payout<0)throw new Error("CASE95_ROI_SUMMARY_LIMIT");
   await env.DB.prepare("INSERT INTO rt_system_state(state_key,state_value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(state_key) DO UPDATE SET state_value=excluded.state_value,updated_at=CURRENT_TIMESTAMP").bind("case95:summary",JSON.stringify({...totals,modelId:CASE95_LIVE_MODEL,asOf:now.toISOString()})).run();

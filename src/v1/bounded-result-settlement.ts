@@ -132,6 +132,11 @@ async function pendingCandidates(db: D1Database, now: Date, mode: SettlementMode
           WHERE b.race_id=r.race_id AND b.source_prediction_id=-2 AND b.settlement_status='pending'
         ) THEN 1 ELSE 0 END AS hasPendingPublicBet,
         CASE WHEN EXISTS (
+          SELECT 1 FROM rt_system_state l
+          WHERE l.state_key='case95:locked:'||r.race_id
+            AND NOT EXISTS (SELECT 1 FROM rt_system_state s WHERE s.state_key='case95:settled:'||r.race_id)
+        ) THEN 1 ELSE 0 END AS hasPendingCase95,
+        CASE WHEN EXISTS (
           SELECT 1 FROM rt_results x WHERE x.race_id=r.race_id AND x.finish_position IS NOT NULL
         ) THEN 1 ELSE 0 END AS hasResult,
         CASE WHEN EXISTS (
@@ -147,8 +152,9 @@ async function pendingCandidates(db: D1Database, now: Date, mode: SettlementMode
     SELECT raceId,raceDate,entryUrl,resultUrl,startTimeUtc
     FROM candidate_state
     WHERE hasPendingPublicBet=1
+       OR (hasPendingCase95=1 AND (hasResult=0 OR hasPayout=0))
        OR (?='all' AND (hasResult=0 OR hasPayout=0))
-    ORDER BY hasPendingPublicBet DESC,startTimeUtc,raceId
+    ORDER BY hasPendingPublicBet DESC,hasPendingCase95 DESC,startTimeUtc,raceId
     LIMIT ?
   `).bind(fromDate, throughDate, dueBefore, mode, MAX_CANDIDATES_PER_TICK).all<Candidate>();
   return result.results ?? [];
