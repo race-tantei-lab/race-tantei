@@ -6,7 +6,8 @@ const MARKETS = ["単勝","ワイド","馬連","馬単","3連複","3連単"] as 
 type Ticket={betType:string;combination:string;stakeYen:number};
 type Locked={modelId:string;raceId:string;basis:string;lockedAt:string;startAt:string;stakeYen:number;tickets:Ticket[]};
 type Pay={betType:string;combination:string;payoutYen:number};
-type Settlement={modelId:string;raceId:string;lockedAt:string;stakeYen:number;returnYen:number;settledAt:string};
+type Settlement={modelId:string;raceId:string;lockedAt:string;stakeYen:number;returnYen:number;settledAt:string;hit:boolean;ticketReturns:number[]};
+export type Breakdown={returnYen:number;hit:boolean;ticketReturns:number[]};
 type JoinRow={key:string;value:string;status:string;refunds:string|null;positions:string;betType:string|null;combination:string|null;payoutYen:number|null};
 function canonical(bt:string,c:string):string{
   const nums=c.split("-").map(Number);
@@ -15,14 +16,14 @@ function canonical(bt:string,c:string):string{
   if(nums.length!==size)return "";
   return (["ワイド","馬連","3連複"].includes(bt)?nums.sort((a,b)=>a-b):nums).join("-");
 }
-export function case95Return(locked:Locked,status:string,refunds:number[],pays:Pay[],positions:[number,number][]):number|null{
+export function case95Breakdown(locked:Locked,status:string,refunds:number[],pays:Pay[],positions:[number,number][]):Breakdown|null{
   if(locked.modelId!==CASE95_LIVE_MODEL||locked.basis!=="live_locked"||locked.stakeYen!==2000||
     !Number.isFinite(Date.parse(locked.lockedAt))||!Number.isFinite(Date.parse(locked.startAt))||
     Date.parse(locked.lockedAt)>Date.parse(locked.startAt)-900000||!Array.isArray(locked.tickets)||!locked.tickets.length||
     locked.tickets.some(t=>!MARKETS.includes(t.betType as typeof MARKETS[number])||!canonical(t.betType,t.combination)||
       !Number.isInteger(t.stakeYen)||t.stakeYen<100||t.stakeYen%100!==0)||
     locked.tickets.reduce((s,t)=>s+t.stakeYen,0)!==2000)return null;
-  if(["cancelled","canceled"].includes(status))return 2000;
+  if(["cancelled","canceled"].includes(status))return {returnYen:2000,hit:false,ticketReturns:locked.tickets.map(t=>t.stakeYen)};
   if(status!=="finished"||!Array.isArray(refunds)||refunds.some(h=>!Number.isInteger(h)||h<1||h>18))return null;
   const byMarket=new Set<string>(),m=new Map<string,number>();
   for(const p of pays){
@@ -50,13 +51,17 @@ export function case95Return(locked:Locked,status:string,refunds:number[],pays:P
     const have=[...m.keys()].filter(k=>k.startsWith(bt+":")).map(k=>k.slice(bt.length+1));
     if(!want.size||have.length!==want.size||have.some(k=>!want.has(k)))return null;
   }
-  let total=0;
+  let total=0,hit=false;const ticketReturns:number[]=[];
   for(const t of locked.tickets){
-    if(t.combination.split("-").map(Number).some(n=>refunds.includes(n))){total+=t.stakeYen;continue;}
+    if(t.combination.split("-").map(Number).some(n=>refunds.includes(n))){total+=t.stakeYen;ticketReturns.push(t.stakeYen);continue;}
     if(!byMarket.has(t.betType))return null;
-    total+=(m.get(t.betType+":"+canonical(t.betType,t.combination))??0)*(t.stakeYen/100);
+    const paid=(m.get(t.betType+":"+canonical(t.betType,t.combination))??0)*(t.stakeYen/100);
+    total+=paid;ticketReturns.push(paid);if(paid>0)hit=true;
   }
-  return Number.isSafeInteger(total)&&total>=0?total:null;
+  return Number.isSafeInteger(total)&&total>=0?{returnYen:total,hit,ticketReturns}:null;
+}
+export function case95Return(locked:Locked,status:string,refunds:number[],pays:Pay[],positions:[number,number][]):number|null{
+  return case95Breakdown(locked,status,refunds,pays,positions)?.returnYen??null;
 }
 export async function settleCase95IfDue(env:Env,now=new Date(),raceDayCheck=shouldRunOnJraRaceDay):Promise<number>{
   // Reuse the existing 5-minute public Worker, with a bounded current-day pass.
@@ -95,10 +100,10 @@ export async function settleCase95IfDue(env:Env,now=new Date(),raceDayCheck=shou
       const refunds=JSON.parse(rows[0].refunds??"[]") as number[];
       const pays=rows.filter(r=>r.betType!==null&&r.combination!==null&&r.payoutYen!==null)
         .map(r=>({betType:r.betType!,combination:r.combination!,payoutYen:r.payoutYen!}));
-      const ret=case95Return(locked,rows[0].status,refunds,pays,JSON.parse(rows[0].positions??"[]"));
+      const ret=case95Breakdown(locked,rows[0].status,refunds,pays,JSON.parse(rows[0].positions??"[]"));
       if(ret===null)continue;
       const record:Settlement={modelId:CASE95_LIVE_MODEL,raceId:locked.raceId,lockedAt:locked.lockedAt,
-        stakeYen:locked.stakeYen,returnYen:ret,settledAt:now.toISOString()};
+        stakeYen:locked.stakeYen,...ret,settledAt:now.toISOString()};
       stmts.push(env.DB.prepare("INSERT INTO rt_system_state(state_key,state_value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(state_key) DO NOTHING")
         .bind("case95:settled:"+locked.raceId,JSON.stringify(record)));
     }catch{continue;}
