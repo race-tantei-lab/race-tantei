@@ -62,6 +62,11 @@ async function run(){
  check(case95Return(locked,"cancelled",[],[],[])===2000,"cancelled refund");
  check(case95Return({...locked,lockedAt:"2026-12-13T08:59:00+09:00"},"finished",[],payouts,positions)===null,"late lock rejected");
  check(await settleCase95IfDue({} as Env,new Date("2026-12-12T09:00:00+09:00"))===0,"settlement no DB outside scheduled window");
+ let tickReads=0;
+ const tickEnv={DB:{prepare(sql:string){check(sql.includes("WITH pending"),"bounded intraday pending query only");return {bind(a:string,b:string){check(a==="case95:locked:2026-12-12-"&&b==="case95:locked:2026-12-12-~","today only during live hours");return {async all(){tickReads++;return {results:[]}}}}}}}} as unknown as Env;
+ check(await settleCase95IfDue(tickEnv,new Date("2026-12-12T13:25:00+09:00"))===0&&tickReads===1,"intraday five-minute settlement runs without scanning history");
+ check(await settleCase95IfDue(tickEnv,new Date("2026-12-12T13:26:00+09:00"))===0&&tickReads===1,"no extra tick");
+ check(uiHtml.includes("value.returns")&&uiHtml.includes("不的中"),"race cards show Case95 result independently");
  console.log("CASE95_COMPACT_PUBLIC_UI_TESTS_OK");
 }
 void run().catch(e=>{console.error(e);throw e;});
