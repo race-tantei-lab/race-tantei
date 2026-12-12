@@ -1,3 +1,4 @@
+import {dailyCase95,case95Periods,CASE95_PERFORMANCE_SCRIPT} from "../src/v1/case95-performance.js";
 import {case95Return,settleCase95IfDue} from "../src/v1/case95-live-settlement.js";
 import {case95Route,addCase95Comparison,CASE95_ID} from "../src/v1/frozen-case95-public.js";
 import type {Env} from "../src/v1/types.js";
@@ -64,9 +65,23 @@ async function run(){
  check(await settleCase95IfDue({} as Env,new Date("2026-12-12T09:00:00+09:00"))===0,"settlement no DB outside scheduled window");
  let tickReads=0;
  const tickEnv={DB:{prepare(sql:string){check(sql.includes("WITH pending"),"bounded intraday pending query only");return {bind(a:string,b:string){check(a==="case95:locked:2026-12-12-"&&b==="case95:locked:2026-12-12-~","today only during live hours");return {async all(){tickReads++;return {results:[]}}}}}}}} as unknown as Env;
- check(await settleCase95IfDue(tickEnv,new Date("2026-12-12T13:25:00+09:00"))===0&&tickReads===1,"intraday five-minute settlement runs without scanning history");
+ const raceDay=async()=>({raceDate:"2026-12-12",shouldRun:true,reason:"official_calendar" as const});
+ check(await settleCase95IfDue(tickEnv,new Date("2026-12-12T13:25:00+09:00"),raceDay)===0&&tickReads===1,"intraday five-minute settlement runs without scanning history");
  check(await settleCase95IfDue(tickEnv,new Date("2026-12-12T13:26:00+09:00"))===0&&tickReads===1,"no extra tick");
+ check(await settleCase95IfDue(tickEnv,new Date("2026-12-14T13:25:00+09:00"),async()=>({raceDate:"2026-12-14",shouldRun:false,reason:"no_calendar" as const}))===0&&tickReads===1,"no intraday DB reads on non-race days");
  check(uiHtml.includes("value.returns")&&uiHtml.includes("不的中"),"race cards show Case95 result independently");
+ const day="2026-12-12",ids=[day+"-hanshin-01",day+"-hanshin-02",day+"-chukyo-01"];
+ const stats=dailyCase95({date:day,available:true,raceIds:ids,returns:{[ids[0]]:5000,[ids[1]]:0},hits:{[ids[0]]:true,[ids[1]]:false}},null);
+ check(stats.ok&&stats.summary.stakeYen===4000&&stats.summary.returnYen===5000&&stats.summary.profitYen===1000&&stats.summary.roiPct===125&&stats.summary.pendingStakeYen===2000&&stats.summary.hitRaces===1,"daily excludes unsettled, exact live ROI");
+ check(stats.summary.venues.length===2&&stats.summary.venues.find(r=>r.venue==="中京")?.roiPct===null,"venue without settlements is uncalculated");
+ const livePeriods=case95Periods([["hanshin","2026-12",10,20000,90000]],[[day,"hanshin",2,4000,5000,1],[day,"chukyo",1,2000,0,0]],"live");
+ check(livePeriods.months.find(r=>r.venue==="全会場")?.stakeYen===6000&&livePeriods.years.find(r=>r.venue==="阪神")?.roiPct===125,"venue and year sums stay live only");
+ const archivedPeriods=case95Periods([["hanshin","2026-12",10,20000,90000]],[[day,"hanshin",2,4000,5000,1]],"retrospective");
+ check(archivedPeriods.months.find(r=>r.venue==="全会場")?.roiPct===450,"retrospective period separate");
+ const dailyHome=await addCase95Comparison(new Response('<html><head></head><body><main><section class="daily-performance-wrap"><div id="daily-performance-current"></div><details><summary><b>日別回収率</b></summary><div id="daily-performance-history"></div></details></section><section class="card navigator"><div id="races" class="race-rail"></div></section></main></body></html>',{headers:{"content-type":"text/html"}}),new Request("https://x/races/?date=2026-12-12"),dayEnv,true);
+ const dailyHtml=await dailyHome.text();
+ check(dailyHtml.includes('id="daily-performance-current"')&&dailyHtml.includes('id="case95-daily-current"')&&dailyHtml.includes('id="case95-daily-history"')&&dailyHtml.includes('id="case95-venue-period-roi"'),"same home daily and venue display");
+ new Function(CASE95_PERFORMANCE_SCRIPT.slice(8,-9));
  console.log("CASE95_COMPACT_PUBLIC_UI_TESTS_OK");
 }
 void run().catch(e=>{console.error(e);throw e;});
