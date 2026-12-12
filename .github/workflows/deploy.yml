@@ -173,6 +173,34 @@ jobs:
           curl -fsS -D /tmp/case95-redirect.headers -o /dev/null "$base/case95/races/2026-12-13-hanshin-01"
           grep -qi '^location: /races/2026-12-13-hanshin-01#case95-bets' /tmp/case95-redirect.headers
           echo CASE95_INLINE_PRODUCTION_OK
+          curl -fsS -D /tmp/case95-performance-headers "$base/?_rt_performance=${GITHUB_RUN_ID}" -o /tmp/case95-performance-home
+          grep -qi '^x-race-case95-performance-ui: v2' /tmp/case95-performance-headers
+          grep -q 'id="case95-daily-current"' /tmp/case95-performance-home
+          grep -q 'id="case95-daily-history"' /tmp/case95-performance-home
+          grep -q 'id="case95-venue-period-roi"' /tmp/case95-performance-home
+          curl -fsS "$base/api/public/case95-venue-period-performance?basis=retrospective" -o /tmp/case95-period-research.json
+          curl -fsS "$base/api/public/case95-daily-performance" -o /tmp/case95-daily-new.json
+          curl -fsS "$base/api/public/case95-venue-period-performance?basis=live" -o /tmp/case95-period-live.json
+          python - <<'PY'
+          import json,math
+          research=json.load(open('/tmp/case95-period-research.json'))
+          rows=[r for r in research['months'] if r['venue']=='全会場']
+          assert sum(r['races'] for r in rows)==35603
+          assert sum(r['stakeYen'] for r in rows)==71206000
+          assert sum(r['returnYen'] for r in rows)==1032786280
+          live=json.load(open('/tmp/case95-daily-new.json'))
+          assert live['ok'],live
+          s=live['summary']
+          assert s['stakeYen']==s['races']*2000
+          assert s['returnYen']-s['stakeYen']==s['profitYen']
+          assert (s['roiPct'] is None if not s['stakeYen'] else math.isclose(s['roiPct'],100*s['returnYen']/s['stakeYen']))
+          if live['today']=='2026-12-12':
+            assert s['targetRaces']==36
+            print('CASE95_LIVE_DAILY',s)
+          periods=json.load(open('/tmp/case95-period-live.json'))
+          assert periods['ok'] and periods['basis']=='live'
+          print('CASE95_HOMEPAGE_PERFORMANCE_PARITY_OK')
+          PY
           # The verified 2026-12-12 first publication contained all 36 races.
           # Confirm the real production HTML rather than just a fixture.
           if [ "$(TZ=Asia/Tokyo date +%F)" = 2026-12-12 ]; then
