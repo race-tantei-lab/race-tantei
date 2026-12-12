@@ -1,4 +1,5 @@
 import type { Env } from "./types.js";
+import {case95Breakdown} from "./case95-live-settlement.js";
 import {ROI_COLLAPSE_CSS,VENUE_PERIOD_UI_CSS} from "./venue-period-ui.js";
 import {readCase95Summary,dailyCase95,case95Periods,CASE95_DAILY_HTML,CASE95_PERIOD_HTML,CASE95_PERFORMANCE_SCRIPT,CASE95_PERFORMANCE_CSS,type Day} from "./case95-performance.js";
 
@@ -11,7 +12,7 @@ const RANK_LABEL: Record<string,string> = {
   slow_pace:"スロー展開想定",fast_pace:"ハイペース想定",class_ability_cash:"相手関係・能力・収支重視"
 };
 type Ticket = {betType:string;combination:string;stakeYen:number};
-type Race = {raceId:string;rankModel:string;ticketRule:string;tickets:Ticket[];stakeYen:number;returnYen:number|null;basis:string;lockedAt?:string;startAt?:string};
+type Race = {raceId:string;rankModel:string;ticketRule:string;tickets:Ticket[];stakeYen:number;returnYen:number|null;basis:string;lockedAt?:string;startAt?:string;ticketReturns?:number[]};
 type Month = {modelId:string;month:string;races:Race[]};
 type Summary = {modelId:string;basis:string;start:string;end:string;raceCount:number;roiPct:number;exMaxRoiPct:number;stakeYen:number;returnYen:number;annual:Record<string,{roi_pct:number;stake_yen:number;payout_yen:number}>;monthly:Record<string,{roi_pct:number;stake_yen:number;payout_yen:number}>;liveStatus:string};
 type AssetEnv = Env & {ASSETS?:{fetch(request:Request):Promise<Response>}};
@@ -47,15 +48,30 @@ async function liveRace(env:Env,id:string):Promise<Race|null>{
     if(row.settlement){
       const s=JSON.parse(row.settlement);
       if(s.modelId===CASE95_ID&&s.raceId===id&&s.lockedAt===r.lockedAt&&s.stakeYen===2000&&
-        Number.isSafeInteger(s.returnYen)&&s.returnYen>=0)r.returnYen=s.returnYen;
+        Number.isSafeInteger(s.returnYen)&&s.returnYen>=0){
+        r.returnYen=s.returnYen;
+        if(Array.isArray(s.ticketReturns)&&s.ticketReturns.length===r.tickets.length&&s.ticketReturns.every((n:number)=>Number.isSafeInteger(n)&&n>=0)&&s.ticketReturns.reduce((a:number,b:number)=>a+b,0)===r.returnYen)r.ticketReturns=s.ticketReturns;
+        // Legacy settled records preserve their immutable total. Derive a
+        // display-only breakdown from official evidence only when totals agree.
+        if(!r.ticketReturns)try{
+          const evidence=await env.DB.prepare(`SELECT r.status,r.refund_horse_nos_json AS refunds,
+            (SELECT json_group_array(json_array(z.horse_no,z.finish_position)) FROM rt_results z WHERE z.race_id=r.race_id AND z.finish_position BETWEEN 1 AND 3) AS positions,
+            p.bet_type AS betType,p.combination,p.payout_yen AS payoutYen FROM rt_races r LEFT JOIN rt_payouts p ON p.race_id=r.race_id WHERE r.race_id=? LIMIT 200`).bind(id).all<{status:string;refunds:string|null;positions:string;betType:string|null;combination:string|null;payoutYen:number|null}>();
+          const first=evidence.results[0];
+          if(first&&evidence.results.length<200){
+            const detail=case95Breakdown({...r,modelId:CASE95_ID,lockedAt:r.lockedAt!,startAt:r.startAt!},first.status,JSON.parse(first.refunds??"[]"),evidence.results.filter(p=>p.betType!==null&&p.combination!==null&&p.payoutYen!==null).map(p=>({betType:p.betType!,combination:p.combination!,payoutYen:p.payoutYen!})),JSON.parse(first.positions??"[]"));
+            if(detail?.returnYen===r.returnYen)r.ticketReturns=detail.ticketReturns;
+          }
+        }catch{/* never invent missing per-ticket evidence */}
+      }
     }
     return r;
   }catch{return null;}
 }
 function bets(r:Race){
   return '<div class="model95-row"><p class="model95-note">評価方法：'+esc(RANK_LABEL[r.rankModel]??r.rankModel)+'</p>'+
-    '<div class="bet-table"><table><thead><tr><th>券種</th><th>組合せ</th><th>購入</th></tr></thead><tbody>'+
-    r.tickets.map(t=>'<tr><td>'+esc(t.betType)+'</td><td>'+esc(t.combination)+'</td><td>'+yen(t.stakeYen)+'</td></tr>').join("")+'</tbody></table></div>'+
+    '<div class="bet-table"><table><thead><tr><th>券種</th><th>組合せ</th><th>購入</th><th>払戻</th></tr></thead><tbody>'+
+    r.tickets.map((t,i)=>'<tr><td>'+esc(t.betType)+'</td><td>'+esc(t.combination)+'</td><td>'+yen(t.stakeYen)+'</td><td>'+(r.ticketReturns?yen(r.ticketReturns[i]):'—')+'</td></tr>').join("")+'</tbody></table></div>'+
     '<p>購入額 '+yen(r.stakeYen)+(r.returnYen===null?' ／ 払戻未確定':' ／ 払戻 '+yen(r.returnYen)+' ／ 収支 '+(r.returnYen-r.stakeYen>=0?'+':'')+yen(r.returnYen-r.stakeYen))+'</p></div>';
 }
 function periodTable(label:string,values:Summary["annual"]){
