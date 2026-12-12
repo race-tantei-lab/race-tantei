@@ -85,6 +85,16 @@ for k,rs in sorted(months.items()):
     assert sum(r['stakeYen'] for r in rs)==x['stake_yen']
     assert sum(r['returnYen'] for r in rs)==x['payout_yen']
     dump(OUT/(k+'.json'),{'modelId':ID,'month':k,'races':rs})
+# Aggregate immutable historical records by venue and month; keep live separate.
+venue_months=collections.defaultdict(lambda:[0,0,0])
+for r in rows:
+    rid=r['raceId']; venue=rid[11:-3]; month=rid[:7]
+    v=venue_months[(venue,month)]
+    v[0]+=1;v[1]+=r['stakeYen'];v[2]+=r['returnYen']
+assert sum(v[0] for v in venue_months.values())==35603
+assert sum(v[1] for v in venue_months.values())==71206000
+assert sum(v[2] for v in venue_months.values())==1032786280
+dump(OUT/'venue-months.json',{'modelId':ID,'basis':'retrospective','months':[[v,m,*totals] for (v,m),totals in sorted(venue_months.items())]})
 dump(OUT/'summary.json',{'modelId':ID,'basis':'retrospective','start':min(ids)[:10],'end':max(ids)[:10],
     'raceCount':len(rows),'roiPct':result['roi_pct'],'exMaxRoiPct':result['ex_max_roi_pct'],
     'stakeYen':result['stake_yen'],'returnYen':result['payout_yen'],'annual':result['annual'],'monthly':result['monthly'],
