@@ -47,6 +47,23 @@ def check(date,day,selection,now,phase,non_race=False):
     if phase=="after" or not eligible:
         require(not missing,"CASE95_PUBLICATION_INCOMPLETE:"+json.dumps(sorted(missing)))
     return report
+def self_test():
+    date="2026-12-13"
+    now=dt.datetime.fromisoformat(date+"T10:00:00+09:00")
+    races=[{"raceId":f"{date}-hanshin-{n:02d}","raceDate":date,"venue":"阪神","raceNo":n,
+            "startTimeUtc":(now+dt.timedelta(minutes=30*(n-2))).isoformat(),"status":"scheduled"} for n in range(1,13)]
+    day={"date":date,"races":races}
+    selection={"date":date,"modelId":MODEL,"basis":"live","available":True,"raceIds":[r["raceId"] for r in races]}
+    assert check(date,day,selection,now,"after")["locked"]==12
+    empty={**selection,"raceIds":[]}
+    x=check(date,day,empty,now,"before")
+    assert x["eligible"]==10 and x["missed"]==2
+    for bad in (empty,{**selection,"date":"2026-12-12"},{**selection,"raceIds":selection["raceIds"][:-1]+[date+"-tokyo-12"]}):
+        try: check(date,day,bad,now,"after")
+        except ValueError: pass
+        else: raise AssertionError("CASE95_FALSE_SUCCESS")
+    assert check(date,{"date":date,"races":[]},empty,now,"before",True)["race_day"]=="false"
+    print("CASE95_COVERAGE_SELF_TEST_OK")
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--date",required=True);p.add_argument("--day",type=Path,required=True);p.add_argument("--selection",type=Path,required=True)
@@ -59,4 +76,7 @@ def main():
         with a.output.open("a") as out:
             for k in ("race_day","needed"):out.write(k+"="+report[k]+"\n")
     print("CASE95_"+a.phase.upper()+"_OK",report["expected"],report["locked"],flush=True)
-if __name__=="__main__":main()
+if __name__=="__main__":
+    import sys
+    if sys.argv[1:]==["--self-test"]: self_test()
+    else: main()
