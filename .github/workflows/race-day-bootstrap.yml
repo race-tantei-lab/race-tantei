@@ -13,13 +13,12 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: race-day-automatic-bootstrap
-  cancel-in-progress: false
-
 jobs:
   bootstrap:
     if: github.event_name != 'push'
+    concurrency:
+      group: race-day-automatic-bootstrap
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 55
     outputs:
@@ -247,13 +246,31 @@ jobs:
     # on, the current model's selection. The incident push is date-limited.
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    concurrency:
+      group: case95-independent-race-day
+      cancel-in-progress: false
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: 3c6d1826b573b2e68cb13ec37e9e8ade
       CLOUDFLARE_D1_DATABASE_ID: 949b5e8b-d1a4-4c4e-80d1-d031afdc03de
     steps:
       - uses: actions/checkout@v4
+      - name: Check incident date before any network or DB access
+        id: incident
+        run: |
+          if [ '${{ github.event_name }}' = push ] && [ "$(TZ=Asia/Tokyo date +%F)" != 2026-12-13 ]; then
+            echo 'run=false' >> "$GITHUB_OUTPUT"
+            echo 'CASE95_INCIDENT_TRIGGER_EXPIRED'
+          else echo 'run=true' >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/setup-node@v4
+        if: steps.incident.outputs.run == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --prefer-offline --no-audit --no-fund
+        if: steps.incident.outputs.run == 'true'
       - name: Confirm independent runtime readiness before D1 reads
+        if: steps.incident.outputs.run == 'true'
         id: ready
         env:
           EVENT: ${{ github.event_name }}
@@ -268,6 +285,11 @@ jobs:
           if [[ "$today" < 2026-12-12 || "$today" > 2027-01-31 ]]; then
             echo "CASE95_WEIGHT_WINDOW_UNAVAILABLE date=$today"; exit 1
           fi
+          gate=$(npx tsx -e "import { shouldRunOnJraRaceDay } from './src/v1/race-day-gate.ts'; (async()=>{console.log(JSON.stringify(await shouldRunOnJraRaceDay(new Date())));})().catch(e=>{console.error(e);process.exit(1)})")
+          echo "CASE95_RACE_DAY_GATE=$gate"
+          expected=$(GATE="$gate" node -e 'const g=JSON.parse(process.env.GATE||"{}"); process.stdout.write(g.shouldRun ? "true" : "false")')
+          nonrace=()
+          if [ "$expected" = false ]; then nonrace=(--non-race-day); fi
           base='https://race-tantei-phase0.race-tantei.workers.dev'
           curl -fsS --max-time 15 -D /tmp/case95-head -o /tmp/case95-home "$base/races/?date=$today"
           grep -qi '^x-race-case95-live-read: v1' /tmp/case95-head
@@ -275,7 +297,7 @@ jobs:
           for attempt in 1 2 3; do
             curl -fsS --max-time 15 "$base/api/public/day?date=$today" -o /tmp/case95-day.json
             curl -fsS --max-time 15 "$base/api/public/case95-selection?date=$today" -o /tmp/case95-selection.json
-            if python3 scripts/check-case95-race-day.py --date "$today" --day /tmp/case95-day.json --selection /tmp/case95-selection.json --phase before --output "$GITHUB_OUTPUT"; then exit 0; fi
+            if python3 scripts/check-case95-race-day.py --date "$today" --day /tmp/case95-day.json --selection /tmp/case95-selection.json --phase before --output "$GITHUB_OUTPUT" "${nonrace[@]}"; then exit 0; fi
             if [ "$attempt" != 3 ]; then sleep 30; fi
           done
           exit 1
