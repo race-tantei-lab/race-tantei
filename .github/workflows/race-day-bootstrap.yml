@@ -286,8 +286,14 @@ jobs:
           gate=$(npx tsx -e "import { shouldRunOnJraRaceDay } from './src/v1/race-day-gate.ts'; (async()=>{console.log(JSON.stringify(await shouldRunOnJraRaceDay(new Date())));})().catch(e=>{console.error(e);process.exit(1)})")
           echo "CASE95_RACE_DAY_GATE=$gate"
           expected=$(GATE="$gate" node -e 'const g=JSON.parse(process.env.GATE||"{}"); process.stdout.write(g.shouldRun ? "true" : "false")')
+          python3 scripts/check-case95-race-day.py --self-test
+          if [ "$expected" = false ]; then
+            echo "CASE95_NON_RACE_DAY date=$today"
+            echo "race_day=false" >> "$GITHUB_OUTPUT"
+            echo "needed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           nonrace=()
-          if [ "$expected" = false ]; then nonrace=(--non-race-day); fi
           if [ "$expected" = true ] && [[ "$today" < 2026-12-12 || "$today" > 2027-01-31 ]]; then
             echo "CASE95_WEIGHT_WINDOW_UNAVAILABLE date=$today"; exit 1
           fi
