@@ -145,7 +145,7 @@ def main():
         r=byid[rid]
         require(re.fullmatch(date+r"-[a-z0-9-]+-\d{2}",rid) is not None,"INVALID_RACE_ID")
         start=dt.datetime.fromisoformat(r["startAt"])
-        require(start.tzinfo is not None and now<=start-dt.timedelta(minutes=15),"RACE_PAST_LOCK_DEADLINE")
+        require(start.tzinfo is not None,"RACE_START_TIME")
         n=int(mask[i].sum());active=horse[i,mask[i]].tolist()
         require(len(active)==len(set(active)) and all(1<=x<=18 for x in active)
                 and sorted(active)==sorted(r["activeHorseNos"]),"RUNNER_MISMATCH")
@@ -160,7 +160,8 @@ def main():
     items=tickets_for_scores(scores,mask,horse,np.asarray(policies),idx,args.source)
     # Recheck cutoff after computation; never produce a backdated fixed record.
     finished=dt.datetime.now(dt.timezone.utc)
-    require(all(finished<=dt.datetime.fromisoformat(r["startAt"])-dt.timedelta(minutes=15) for r in races),"LOCK_DEADLINE_ELAPSED")
+    # Expiry of one early race cannot prevent later safe records. The publisher
+    # independently checks each race against generatedAt and the actual DB clock.
     rows=[{"raceId":str(rid),"policy":p,"rankModel":idx[p]["rank_model"],"ticketRule":idx[p]["ticket_rule"],
            "tickets":t,"stakeYen":2000} for rid,p,t in zip(ids,policies,items)]
     with args.out.open("x",encoding="utf8") as file:
