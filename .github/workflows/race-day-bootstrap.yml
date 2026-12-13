@@ -2,6 +2,7 @@ name: Race-day automatic bootstrap
 
 on:
   schedule:
+    - cron: '30 21 * * *' # 06:30 JST: independent Case95 early preparation only
     - cron: '50 22 * * *' # 07:50 JST: readiness + wait through the 08:00 selection gate
     - cron: '1 0 * * *'   # 09:01 JST: one independent pre-first-race verification
   workflow_dispatch:
@@ -15,7 +16,7 @@ permissions:
 
 jobs:
   bootstrap:
-    if: github.event_name != 'push'
+    if: github.event_name != 'push' && github.event.schedule != '30 21 * * *'
     concurrency:
       group: race-day-automatic-bootstrap
       cancel-in-progress: false
@@ -242,7 +243,7 @@ jobs:
           echo 'RACE_DAY_BOOTSTRAP_OK'
 
   case95:
-    # Independent job on BOTH existing schedules. Do not wait for, or depend
+    # Independent job on early preparation and both existing schedules. Do not wait for, or depend
     # on, the current model's selection. The incident push is date-limited.
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -260,7 +261,7 @@ jobs:
         run: |
           if [ '${{ github.event_name }}' = push ] && [ "$(TZ=Asia/Tokyo date +%F)" != 2026-12-13 ]; then
             echo 'run=false' >> "$GITHUB_OUTPUT"
-            echo 'CASE95_INCIDENT_TRIGGER_EXPIRED'
+            echo 'CASE95_INCIDENT_TRIGGER_EXPIRED'; exit 1
           else echo 'run=true' >> "$GITHUB_OUTPUT"; fi
       - uses: actions/setup-node@v4
         if: steps.incident.outputs.run == 'true'
@@ -282,14 +283,14 @@ jobs:
             echo "CASE95_INCIDENT_TRIGGER_EXPIRED date=$today"
             exit 0
           fi
-          if [[ "$today" < 2026-12-12 || "$today" > 2027-01-31 ]]; then
-            echo "CASE95_WEIGHT_WINDOW_UNAVAILABLE date=$today"; exit 1
-          fi
           gate=$(npx tsx -e "import { shouldRunOnJraRaceDay } from './src/v1/race-day-gate.ts'; (async()=>{console.log(JSON.stringify(await shouldRunOnJraRaceDay(new Date())));})().catch(e=>{console.error(e);process.exit(1)})")
           echo "CASE95_RACE_DAY_GATE=$gate"
           expected=$(GATE="$gate" node -e 'const g=JSON.parse(process.env.GATE||"{}"); process.stdout.write(g.shouldRun ? "true" : "false")')
           nonrace=()
           if [ "$expected" = false ]; then nonrace=(--non-race-day); fi
+          if [ "$expected" = true ] && [[ "$today" < 2026-12-12 || "$today" > 2027-01-31 ]]; then
+            echo "CASE95_WEIGHT_WINDOW_UNAVAILABLE date=$today"; exit 1
+          fi
           base='https://race-tantei-phase0.race-tantei.workers.dev'
           curl -fsS --max-time 15 -D /tmp/case95-head -o /tmp/case95-home "$base/races/?date=$today"
           grep -qi '^x-race-case95-live-read: v1' /tmp/case95-head
