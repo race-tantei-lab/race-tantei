@@ -2,19 +2,24 @@ name: Race-day automatic bootstrap
 
 on:
   schedule:
+    - cron: '30 21 * * *' # 06:30 JST: independent Case95 early preparation only
     - cron: '50 22 * * *' # 07:50 JST: readiness + wait through the 08:00 selection gate
     - cron: '1 0 * * *'   # 09:01 JST: one independent pre-first-race verification
   workflow_dispatch:
+  # One emergency repair trigger, restricted to this exact incident date.
+  push:
+    branches: [main]
+    paths: ['.github/workflows/race-day-bootstrap.yml']
 
 permissions:
   contents: read
 
-concurrency:
-  group: race-day-automatic-bootstrap
-  cancel-in-progress: false
-
 jobs:
   bootstrap:
+    if: github.event_name != 'push' && github.event.schedule != '30 21 * * *'
+    concurrency:
+      group: race-day-automatic-bootstrap
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 55
     outputs:
@@ -238,46 +243,71 @@ jobs:
           echo 'RACE_DAY_BOOTSTRAP_OK'
 
   case95:
-    # Only the existing early race-day bootstrap may start this separate
-    # inference. No new cron, no push-triggered D1 reads, no old-model change.
-    needs: bootstrap
-    if: needs.bootstrap.outputs.race_day == 'true' && (github.event_name == 'workflow_dispatch' || github.event.schedule == '50 22 * * *')
+    # Independent job on early preparation and both existing schedules. Do not wait for, or depend
+    # on, the current model's selection. The incident push is date-limited.
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 25
+    concurrency:
+      group: case95-independent-race-day
+      cancel-in-progress: false
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: 3c6d1826b573b2e68cb13ec37e9e8ade
       CLOUDFLARE_D1_DATABASE_ID: 949b5e8b-d1a4-4c4e-80d1-d031afdc03de
     steps:
       - uses: actions/checkout@v4
+      - name: Check incident date before any network or DB access
+        id: incident
+        run: |
+          if [ '${{ github.event_name }}' = push ] && [ "$(TZ=Asia/Tokyo date +%F)" != 2026-12-13 ]; then
+            echo 'run=false' >> "$GITHUB_OUTPUT"
+            echo 'CASE95_INCIDENT_TRIGGER_EXPIRED'; exit 1
+          else echo 'run=true' >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/setup-node@v4
+        if: steps.incident.outputs.run == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --prefer-offline --no-audit --no-fund
+        if: steps.incident.outputs.run == 'true'
       - name: Confirm independent runtime readiness before D1 reads
+        if: steps.incident.outputs.run == 'true'
         id: ready
         env:
-          RACE_DATE: ${{ needs.bootstrap.outputs.date }}
+          EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          test "$RACE_DATE" = "$(TZ=Asia/Tokyo date +%F)"
-          # November weights are the exact archived quarterly model.
-          # Fail closed at the next refit boundary rather than silently drift.
-          if [[ "$RACE_DATE" < 2026-12-12 || "$RACE_DATE" > 2027-01-31 ]]; then
-            echo "CASE95_WEIGHT_WINDOW_UNAVAILABLE"; exit 1
+          today=$(TZ=Asia/Tokyo date +%F)
+          echo "date=$today" >> "$GITHUB_OUTPUT"
+          if [ "$EVENT" = push ] && [ "$today" != 2026-12-13 ]; then
+            echo "CASE95_INCIDENT_TRIGGER_EXPIRED date=$today"
+            exit 0
+          fi
+          gate=$(npx tsx -e "import { shouldRunOnJraRaceDay } from './src/v1/race-day-gate.ts'; (async()=>{console.log(JSON.stringify(await shouldRunOnJraRaceDay(new Date())));})().catch(e=>{console.error(e);process.exit(1)})")
+          echo "CASE95_RACE_DAY_GATE=$gate"
+          expected=$(GATE="$gate" node -e 'const g=JSON.parse(process.env.GATE||"{}"); process.stdout.write(g.shouldRun ? "true" : "false")')
+          python3 scripts/check-case95-race-day.py --self-test
+          if [ "$expected" = false ]; then
+            echo "CASE95_NON_RACE_DAY date=$today"
+            echo "race_day=false" >> "$GITHUB_OUTPUT"
+            echo "needed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          nonrace=()
+          if [ "$expected" = true ] && [[ "$today" < 2026-12-12 || "$today" > 2027-01-31 ]]; then
+            echo "CASE95_WEIGHT_WINDOW_UNAVAILABLE date=$today"; exit 1
           fi
           base='https://race-tantei-phase0.race-tantei.workers.dev'
-          curl -fsS --max-time 15 -D /tmp/case95-head -o /tmp/case95-home "$base/races/?date=$RACE_DATE"
+          curl -fsS --max-time 15 -D /tmp/case95-head -o /tmp/case95-home "$base/races/?date=$today"
           grep -qi '^x-race-case95-live-read: v1' /tmp/case95-head
-          curl -fsS --max-time 15 "$base/api/public/day?date=$RACE_DATE" -o /tmp/case95-day.json
-          curl -fsS --max-time 15 "$base/api/public/case95-selection?date=$RACE_DATE" -o /tmp/case95-selection.json
-          python3 - <<'PY' >> "$GITHUB_OUTPUT"
-          import collections,json
-          races=json.load(open('/tmp/case95-day.json')).get('races') or []
-          by=collections.Counter(r.get('venue') for r in races)
-          assert by and all(n==12 for n in by.values()),'CASE95_INCOMPLETE_PROGRAM'
-          selection=json.load(open('/tmp/case95-selection.json'))
-          assert selection['available'],'CASE95_SELECTION_UNAVAILABLE'
-          n=len(set(selection['raceIds']))
-          assert n<=len(races)
-          print('needed='+('true' if n<len(races) else 'false'))
-          PY
+          # Retry ONLY small public snapshots; no feature replay until needed.
+          for attempt in 1 2 3; do
+            curl -fsS --max-time 15 "$base/api/public/day?date=$today" -o /tmp/case95-day.json
+            curl -fsS --max-time 15 "$base/api/public/case95-selection?date=$today" -o /tmp/case95-selection.json
+            if python3 scripts/check-case95-race-day.py --date "$today" --day /tmp/case95-day.json --selection /tmp/case95-selection.json --phase before --output "$GITHUB_OUTPUT" "${nonrace[@]}"; then exit 0; fi
+            if [ "$attempt" != 3 ]; then sleep 30; fi
+          done
+          exit 1
       - uses: actions/checkout@v4
         if: steps.ready.outputs.needed == 'true'
         with:
@@ -313,17 +343,19 @@ jobs:
           python scripts/case95-live-feature-bridge.py --source "$PWD/training-source" --archive "$PWD/frozen-archive/data-archive" --features runtime-check/features.npz --inventory runtime-check/inventory.json
           python scripts/case95-independent-inference.py --source training-source/scripts --archive frozen-archive/data-archive --features runtime-check/features.npz --inventory runtime-check/inventory.json --out runtime-check/candidates.json
           python scripts/publish-frozen-case95.py --inventory runtime-check/inventory.json --candidates runtime-check/candidates.json
-      - name: Verify published independent race list
-        if: steps.ready.outputs.needed == 'true'
+      - name: Verify published independent race list even if generation was skipped
+        if: always() && steps.ready.outputs.race_day == 'true'
         env:
-          RACE_DATE: ${{ needs.bootstrap.outputs.date }}
+          RACE_DATE: ${{ steps.ready.outputs.date }}
         run: |
           set -euo pipefail
-          curl -fsS --max-time 15 "https://race-tantei-phase0.race-tantei.workers.dev/api/public/case95-selection?date=$RACE_DATE" -o /tmp/case95-final-selection.json
-          python3 - <<'PY'
-          import json
-          inv=json.load(open('runtime-check/inventory.json'))
-          selection=json.load(open('/tmp/case95-final-selection.json'))
-          assert selection['available'] and set(selection['raceIds'])==set(inv['allScheduledRaceIds']),'CASE95_NOT_ALL_RACES_PUBLISHED'
-          print('CASE95_LIVE_ALL_RACES',len(selection['raceIds']))
-          PY
+          base='https://race-tantei-phase0.race-tantei.workers.dev'
+          test "$RACE_DATE" = "$(TZ=Asia/Tokyo date +%F)"
+          # Allow the existing 60-second selection cache to expire.
+          for attempt in 1 2 3; do
+            curl -fsS --max-time 15 "$base/api/public/day?date=$RACE_DATE" -o /tmp/case95-final-day.json
+            curl -fsS --max-time 15 "$base/api/public/case95-selection?date=$RACE_DATE" -o /tmp/case95-final-selection.json
+            if python3 scripts/check-case95-race-day.py --date "$RACE_DATE" --day /tmp/case95-final-day.json --selection /tmp/case95-final-selection.json --phase after; then exit 0; fi
+            if [ "$attempt" != 3 ]; then sleep 35; fi
+          done
+          exit 1

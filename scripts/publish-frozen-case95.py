@@ -37,16 +37,16 @@ def main():
         rid=r["raceId"];inv=byid[rid]
         require(re.fullmatch(date+r"-[a-z0-9-]+-\d{2}",rid),"RACE_ID")
         start=dt.datetime.fromisoformat(inv["startAt"])
-        require(generated<=start-dt.timedelta(minutes=15),"LATE_GENERATION")
+        # Each candidate is checked separately at actual publication below.
         require(r["stakeYen"]==2000 and sum(t["stakeYen"] for t in r["tickets"])==2000,"STAKE")
         for t in r["tickets"]:
             bt=t["betType"];hs=[int(x) for x in t["combination"].split("-")]
             require(bt in ("単勝","ワイド","馬連","馬単","3連複","3連単") and len(hs)==(1 if bt=="単勝" else 3 if bt in ("3連複","3連単") else 2) and len(set(hs))==len(hs) and set(hs)<=set(inv["activeHorseNos"]) and t["stakeYen"]>=100 and t["stakeYen"]%100==0,"INVALID_TICKET")
         records.append((rid,r,start,inv))
     published=0;skipped=0
-    for rid,r,start,inv in records:
+    for rid,r,start,inv in sorted(records,key=lambda item:item[2]):
         now=dt.datetime.now(dt.timezone.utc)
-        if now>=start-dt.timedelta(minutes=15):skipped+=1;continue
+        if generated>=start-dt.timedelta(minutes=15) or now>=start-dt.timedelta(minutes=15):skipped+=1;continue
         row=query("SELECT start_time_jst AS start,status FROM rt_races WHERE race_id=?",[rid])["results"]
         if len(row)!=1 or row[0]["status"] in ("finished","cancelled","canceled","postponed") or start_time(date,row[0]["start"])!=start:
             skipped+=1;continue
