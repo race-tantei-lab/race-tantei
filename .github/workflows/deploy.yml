@@ -239,7 +239,26 @@ jobs:
           set -euo pipefail
           base='https://race-tantei-phase0.race-tantei.workers.dev'
           curl -fsS "$base/api/public/daily-performance?date=2026-10-04&_rt_daily=${GITHUB_RUN_ID}" -o /tmp/daily.json
-          python3 -c "import json; x=json.load(open('/tmp/daily.json')); assert x.get('ok') is True; assert x.get('version') == 'daily-performance-v8-stored-history'; assert x.get('summary',{}).get('date') == '2026-10-04'; assert x.get('summary',{}).get('settledRaces',0) > 0; dates=[str(r.get('date')) for r in x.get('history',[])]; required={'2026-10-04','2026-10-03','2026-09-27','2026-09-26','2026-09-22','2026-09-21','2026-09-20','2026-09-19'}; missing=sorted(required-set(dates)); assert not missing, missing; [(_ for _ in ()).throw(AssertionError(('courses',r.get('date')))) if len(r.get('courses') or [])!=3 else None for r in x.get('history',[]) if r.get('date') in required]; print(json.dumps({'DAILY_PERFORMANCE_API_OK':True,'summary':x.get('summary'),'historyDates':dates[:20]},ensure_ascii=False))"
+          # A rolling 30-day history naturally ages old dates out. Verify the
+          # exact same required archived production dates individually instead.
+          python3 - <<'PY'
+          import json, urllib.request, math
+          base='https://race-tantei-phase0.race-tantei.workers.dev/api/public/daily-performance'
+          required=['2026-10-04','2026-10-03','2026-09-27','2026-09-26','2026-09-22','2026-09-21','2026-09-20','2026-09-19']
+          for date in required:
+              with urllib.request.urlopen(base+'?date='+date,timeout=60) as r: x=json.load(r)
+              assert x.get('ok') is True and x.get('version')=='daily-performance-v8-stored-history',x
+              summary=x['summary']
+              assert summary['date']==date and len(summary['courses'])==3,summary
+              if date=='2026-10-04': assert summary['settledRaces']>0,summary
+              for row in summary['courses']:
+                  assert row['returnYen']-row['settledStakeYen']==row['profitYen'],row
+                  assert (math.isclose(row['roiPct'],100*row['returnYen']/row['settledStakeYen']) if row['settledStakeYen'] else row['roiPct'] is None),row
+              dates=[row['date'] for row in x['history']]
+              assert dates==sorted(set(dates),reverse=True) and len(dates)<=30,dates
+              assert all(d>='2026-08-10' for d in dates),dates
+              print('DAILY_PERFORMANCE_API_OK',date,summary['settledRaces'])
+          PY
 
       - name: Verify cumulative endpoint daily mode
         shell: bash
