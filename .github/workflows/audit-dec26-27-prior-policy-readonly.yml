@@ -49,28 +49,65 @@ jobs:
           pathlib.Path('artifacts/dec26-27-locked-ledger.json').write_text(json.dumps(ledger,ensure_ascii=False))
           pathlib.Path('analysis-results/fixed-oos-five-races-per-venue-day.json').write_text(json.dumps({'races':list(ledger)},ensure_ascii=False))
           PY
-      - name: Inspect saved official odds schema and match exact frozen snapshot
+      - name: Retrieve completed race identity and source URLs
         run: |
-          git grep -n 'rt_official_odds_snapshots' -- src scripts migrations | head -80 || true
           python - <<'PY'
-          import os,json,urllib.request
+          import json,os,urllib.request,pathlib
           A=os.environ['CLOUDFLARE_ACCOUNT_ID'];D=os.environ['CLOUDFLARE_D1_DATABASE_ID'];T=os.environ['CLOUDFLARE_API_TOKEN']
           U=f'https://api.cloudflare.com/client/v4/accounts/{A}/d1/database/{D}/query'
-          def q(sql,p=None):
-              assert sql.lstrip().upper().startswith(("SELECT","PRAGMA","WITH"))
-              req=urllib.request.Request(U,data=json.dumps({'sql':sql,'params':p or []}).encode(),method='POST',headers={'Authorization':f'Bearer {T}','Content-Type':'application/json'})
-              with urllib.request.urlopen(req,timeout=120) as r:x=json.loads(r.read().decode())
-              if not x.get('success'):raise RuntimeError(x)
-              return (x.get('result') or [{}])[0].get('results') or []
-          for t in ['rt_official_odds_snapshots','rt_official_odds_latest']:
-              info=q('PRAGMA table_info('+t+')');print('ODDS_SCHEMA',t,json.dumps(info))
-              print('ODDS_INDEXES',t,json.dumps(q('PRAGMA index_list('+t+')')))
-              names=[x['name'] for x in info]
-              if 'race_id' in names:
-                  sel=', '.join('substr(CAST('+n+' AS TEXT),1,300) AS '+n for n in names)
-                  print('ODDS_SAMPLE',t,json.dumps(q('SELECT '+sel+' FROM '+t+' WHERE race_id=? LIMIT 3',['2026-12-26-hanshin-01']),ensure_ascii=False))
-                  print('ODDS_COUNTS',t,json.dumps(q('SELECT race_id,COUNT(*) n FROM '+t+' WHERE race_id>=? AND race_id<? GROUP BY race_id',['2026-12-26','2026-12-28'])))
+          sql="SELECT race_id raceId,race_date raceDate,venue,race_no raceNo,entry_url entryUrl,result_url resultUrl FROM rt_races WHERE race_date>=? AND race_date<=?"
+          req=urllib.request.Request(U,data=json.dumps({'sql':sql,'params':['2026-12-26','2026-12-27']}).encode(),method='POST',headers={'Authorization':f'Bearer {T}','Content-Type':'application/json'})
+          with urllib.request.urlopen(req,timeout=120) as r:x=json.loads(r.read().decode())
+          assert x['success']
+          ids=json.loads(pathlib.Path('artifacts/dec26-27-locked-ledger.json').read_text())
+          rows=[r for r in x['result'][0]['results'] if r['raceId'] in ids]
+          assert len(rows)==20
+          print('RACE_URL_EXAMPLE',rows[0])
+          pathlib.Path('artifacts/target-races.json').write_text(json.dumps(rows,ensure_ascii=False))
           PY
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build:test
+      - name: Read official final odds with existing live identity-checked parser
+        run: |
+          cat > audit-dec26-27-fetch.mjs <<'JS'
+          import fs from 'node:fs';
+          import {fetchFastJraOfficialOddsForRace} from './dist-test/src/v1/jra-official-odds-fetch.js';
+          const all=JSON.parse(fs.readFileSync('artifacts/target-races.json','utf8'));
+          const done=[]; let i=0;
+          await Promise.all(Array.from({length:3}, async()=>{
+            while(i<all.length){
+              const r=all[i++];
+              try{
+                // Use the already-verified JRA navigation and market parser.
+                const result=await fetchFastJraOfficialOddsForRace(r.entryUrl,{raceDate:r.raceDate,venue:r.venue,raceNo:r.raceNo});
+                done.push({raceId:r.raceId,rows:result.rows,source:result.source});
+                console.log('ODDS_FETCH_OK',r.raceId,result.rows.length);
+              }catch(e){ console.log('ODDS_FETCH_FAIL',r.raceId,String(e).slice(0,900)); }
+            }
+          }));
+          fs.writeFileSync('artifacts/fetched-odds.json',JSON.stringify(done));
+          console.log('ODDS_FETCH_TOTAL',done.length);
+          JS
+          node audit-dec26-27-fetch.mjs
+          python - <<'PY'
+          import pathlib,json,gzip,itertools
+          rs=json.loads(pathlib.Path('artifacts/fetched-odds.json').read_text())
+          with gzip.open('artifacts/selected-historical-official-odds.jsonl.gz','wt',encoding='utf-8') as f:
+              for r in rs:
+                  m={(x['betType'],x['combination']):(float(x['oddsMin'])+float(x['oddsMax']))/2 for x in r['rows']}
+                  h=sorted(int(x[1]) for x in m if x[0]=='単勝')
+                  def vals(bt,combos):return [m.get((bt,'-'.join(map(str,c)))) for c in combos]
+                  out={'raceId':r['raceId'],'horses':h,'win':vals('単勝',[(x,) for x in h]),'umaren':vals('馬連',itertools.combinations(h,2)),'wide':vals('ワイド',itertools.combinations(h,2)),'umatan':vals('馬単',itertools.permutations(h,2)),'trio':vals('3連複',itertools.combinations(h,3)),'trifecta':vals('3連単',itertools.permutations(h,3))}
+                  f.write(json.dumps(out,ensure_ascii=False)+'\n')
+          print('ODDS_VECTORS',len(rs))
+          if not rs:raise RuntimeError('NO_FINAL_ODDS_AVAILABLE')
+          p=pathlib.Path('scripts/ten-year-production-core.py');s=p.read_text().replace('range(0,len(ids),20)','range(0,len(ids),60)').replace('ids[start:start+20]','ids[start:start+60]');p.write_text(s)
+          PY
+      - name: Replay prior and current policy on identical official final odds
+        run: python scripts/audit-dec26-27-prior-policy-readonly.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
