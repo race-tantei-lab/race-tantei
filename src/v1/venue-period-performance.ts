@@ -157,18 +157,18 @@ function summarize(groups:Compact[],periodType:"month"|"year"):VenuePeriodTotals
 }
 export function buildVenuePeriods(
   closed:ReadonlyArray<Compact>,ongoing:ReadonlyArray<Compact>,
-  closedThroughDate:string,updatedAt:string,closedUpdatedAt:string|null
+  closedThroughDate:string,updatedAt:string,closedUpdatedAt:string|null,liveOnly=false
 ):VenuePeriods{
-  const all=mergeMonths([HISTORICAL,closed,ongoing]);
+  const all=mergeMonths(liveOnly?[closed,ongoing]:[HISTORICAL,closed,ongoing]);
   const production=mergeMonths([closed,ongoing]);
   const productionRaces=production.reduce((n,r)=>n+r[2],0);
   return {
     ok:true,version:VENUE_PERIOD_VERSION,
-    basis:"ten-year-backtest-plus-production-light-settled-complete-pairs",
+    basis:liveOnly?"production-only-light-settled-complete-pairs":"ten-year-backtest-plus-production-light-settled-complete-pairs",
     historicalThrough:VENUE_PERIOD_HISTORICAL_THROUGH,
     liveFrom:VENUE_PERIOD_LIVE_FROM,
     closedThroughDate,asOfDate:dateJst(new Date(updatedAt)),updatedAt,
-    closedUpdatedAt,historicalRaces:staticData.total.races,productionRaces,
+    closedUpdatedAt,historicalRaces:liveOnly?0:staticData.total.races,productionRaces,
     venues:["全会場",...VENUENAMES],
     months:summarize(all,"month"),years:summarize(all,"year")
   };
@@ -213,7 +213,7 @@ export async function venuePeriodResponse(db:D1Database,now=new Date()):Promise<
   const closedThrough=stored?.closedThroughDate??VENUE_PERIOD_HISTORICAL_THROUGH;
   const ongoingRows=await readRows(db,closedThrough,today);
   const data=buildVenuePeriods(stored?.months??[],acceptedProductionRows(ongoingRows),
-    closedThrough,now.toISOString(),stored?.updatedAt??null);
+    closedThrough,now.toISOString(),stored?.updatedAt??null,true);
   apiCache={until:Date.now()+API_CACHE_MS,date:today,response:data};
   return responseJson(data);
 }
