@@ -106,8 +106,23 @@ jobs:
           if not rs:raise RuntimeError('NO_FINAL_ODDS_AVAILABLE')
           p=pathlib.Path('scripts/ten-year-production-core.py');s=p.read_text().replace('range(0,len(ids),20)','range(0,len(ids),60)').replace('ids[start:start+20]','ids[start:start+60]');p.write_text(s)
           PY
-      - name: Replay prior and current policy on identical official final odds
-        run: python scripts/audit-dec26-27-prior-policy-readonly.py
+      - name: Replay prior and current policy with production candidate availability rules
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          p=Path('scripts/audit-dec26-27-prior-policy-readonly.py');s=p.read_text()
+          start=s.index('            # All active field combinations must have real official odds.')
+          end=s.index('            exact=gen.choose_two',start)
+          s=s[:start]+'''            # Mirror the production selector: omit unavailable individual official odds, but require each of the six markets.
+                      # No imputation and no fallback to inferred odds. Missing coverage is reported separately.
+                      available_counts={bt:sum(1 for (r,t,c) in om if r==rid and t==bt) for bt in BET_ORDER}
+                      if not all(available_counts.values()):raise RuntimeError("MISSING_OFFICIAL_MARKET")
+                      print("AVAILABLE_OFFICIAL_ODDS",rid,json.dumps(available_counts,ensure_ascii=False),flush=True)
+          '''.replace('                      ','            ')+s[end:]
+          s=s.replace('JRA official final odds (not T-15);','JRA official final odds (not T-15); official posted candidates only, ignore missing individual combinations as production does;')
+          p.write_text(s)
+          PY
+          python scripts/audit-dec26-27-prior-policy-readonly.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
