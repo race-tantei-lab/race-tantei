@@ -67,3 +67,33 @@ if actual_venues!=expected_venues:
     raise AssertionError("VENUE_MISMATCH:"+json.dumps(diff,ensure_ascii=False))
 roi=expected["returnYen"]/expected["stakeYen"]*100
 print(json.dumps({"CUMULATIVE_EXACT_OK":True,"closedThroughDate":closed,"productionLive":live,"total":expected,"roiPct":roi,"venues":expected_venues},ensure_ascii=False))
+
+# Ensure the public view excludes, rather than merely relabels, the archive.
+with urllib.request.urlopen(PUBLIC,timeout=60) as r: public=json.load(r)
+assert public["basis"]=="production-only-light"
+assert public["closedThroughDate"]==closed
+assert all(public["closedTotal"][k]==live[k] for k in live)
+assert public["total"]==public["live"]
+expected_live_venues={k:[v[i]-BASE_VENUES.get(k,[0,0,0])[i] for i in range(3)] for k,v in expected_venues.items()}
+assert {v["venue"]:[v["races"],v["stakeYen"],v["returnYen"]] for v in public["closedVenues"]}==expected_live_venues
+print(json.dumps({"OLD_MODEL_PUBLIC_ACTUAL":public["total"]},ensure_ascii=False))
+
+# Independently reconcile the new-model actual settlement ledger, not archive or cached summary.
+from datetime import datetime,timezone,timedelta
+today=datetime.now(timezone(timedelta(hours=9))).date().isoformat()
+settled=q("""
+SELECT substr(s.state_key,16,10) AS date,COUNT(*) AS races,
+ SUM(json_extract(s.state_value,'$.stakeYen')) AS stakeYen,
+ SUM(json_extract(s.state_value,'$.returnYen')) AS returnYen
+FROM rt_system_state s
+WHERE s.state_key>=? AND s.state_key<?
+GROUP BY date ORDER BY date
+""",["case95:settled:2026-12-12-","case95:settled:"+today+"-~"])
+totals={k:sum(x[k] for x in settled) for k in ("races","stakeYen","returnYen")}
+with urllib.request.urlopen(PUBLIC.replace("cumulative-performance","case95-daily-performance"),timeout=60) as r: new=json.load(r)
+assert new["historyAvailable"],new
+assert all(new["cumulative"][k]==totals[k] for k in totals),(new["cumulative"],totals)
+history={x["date"]:x for x in new["history"]}
+for day in settled[-30:]:
+    assert day["date"] in history and all(history[day["date"]][k]==day[k] for k in totals),(day,history)
+print(json.dumps({"NEW_MODEL_PUBLIC_ACTUAL":new["cumulative"],"history":settled},ensure_ascii=False))
