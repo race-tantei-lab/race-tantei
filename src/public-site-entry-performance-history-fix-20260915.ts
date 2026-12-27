@@ -213,10 +213,10 @@ function summarizeSnapshotDay(date: string, day: SnapshotDay): DayPerformance {
 function snapshotHistory(stored: DayPerformance[] = [], overrides: DayPerformance[] = []): DayPerformance[] {
   const byDate = new Map<string, DayPerformance>();
   for (const [date, day] of Object.entries(DAYS)) {
-    if (day?.races?.length) byDate.set(date, summarizeSnapshotDay(date, day));
+    if (date >= "2026-08-10" && day?.races?.length) byDate.set(date, summarizeSnapshotDay(date, day));
   }
-  for (const row of stored) if (row?.date) byDate.set(row.date, row);
-  for (const row of overrides) if (row?.date) byDate.set(row.date, row);
+  for (const row of stored) if (row?.date >= "2026-08-10") byDate.set(row.date, row);
+  for (const row of overrides) if (row?.date >= "2026-08-10") byDate.set(row.date, row);
   return [...byDate.values()].sort((a, b) => b.date.localeCompare(a.date)).slice(0, DAILY_HISTORY_MAX_DAYS);
 }
 
@@ -422,6 +422,7 @@ export default {
       const today = jstDate();
       const requested = url.searchParams.get("date");
       const date = validDate(requested) ? requested : today;
+      if(date < "2026-08-10")return Response.json({ok:false,error:"PRODUCTION_ONLY"},{status:404,headers:{"cache-control":"no-store"}});
       const snapshotDay = DAYS[date];
       const storedHistory = await readStoredDailyHistory(env.DB);
       const storedDay = storedHistory?.days.find((row) => row.date === date);
