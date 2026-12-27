@@ -1,5 +1,5 @@
-import {dailyCase95,case95Periods,CASE95_PERFORMANCE_SCRIPT} from "../src/v1/case95-performance.js";
-import {case95Return,settleCase95IfDue} from "../src/v1/case95-live-settlement.js";
+import {dailyCase95,case95Periods,CASE95_PERFORMANCE_SCRIPT,readCase95Summary} from "../src/v1/case95-performance.js";
+import {case95Return,settleCase95IfDue,readCase95SettledDays} from "../src/v1/case95-live-settlement.js";
 import {case95Route,addCase95Comparison,CASE95_ID} from "../src/v1/frozen-case95-public.js";
 import type {Env} from "../src/v1/types.js";
 const check=(x:unknown,m:string)=>{if(!x)throw new Error(m);};
@@ -10,7 +10,7 @@ async function run(){
  const env={ASSETS:{async fetch(req:Request){return Response.json(req.url.endsWith("summary.json")?summary:month);}}} as unknown as Env;
  const base=()=>new Response('<html><head></head><body><main><nav class="race-detail-tabs" data-race-tabs>original tabs</nav><details class="roi-collapse" id="roi-fold"><summary>回収率を見る<small class="roi-collapse-sub">競馬場ごとの月別・年別</small></summary><div class="roi-collapse-body">existing ROI</div></details><section class="original-bets" data-race-panel="bets"><section>existing tickets</section></section><section data-race-panel="reason" hidden>original reasons</section><section data-race-panel="horses" hidden>original runners</section></main></body></html>',{headers:{"content-type":"text/html","x-race-ui-version":"old"}});
  const home=await addCase95Comparison(base(),new Request("https://x/"),env,true);
- const h=await home.text();check(h.includes("existing ROI")&&h.includes("existing tickets")&&h.includes("1,450.42%")&&h.includes("過去検証（本番成績とは別）")&&h.includes("新モデルの月別回収率"),"home separation");check(home.headers.get("x-race-ui-version")==="old","preserve header");check(!h.includes('href="/case95'),"no standalone navigation");
+ const h=await home.text();check(h.includes("existing ROI")&&h.includes("existing tickets")&&!h.includes("1,450.42%")&&!h.includes("431.65%")&&!h.includes('id="case95-basis"')&&h.includes("現行モデル・本番")&&h.includes("新モデルの月別回収率"),"home separation");check(home.headers.get("x-race-ui-version")==="old","preserve header");check(!h.includes('href="/case95'),"no standalone navigation");
  const fold=h.indexOf('<details class="roi-collapse" id="roi-fold">');const panel=h.indexOf('id="dual-model-roi"');check(fold>=0&&panel>h.indexOf("</summary>",fold)&&panel<h.indexOf("existing ROI")&&!h.includes("model95-grid"),"compact collapsed home");
  const fallback=await addCase95Comparison(new Response('<html><head></head><body><main>race list</main></body></html>',{headers:{"content-type":"text/html"}}),new Request("https://x/"),env,true);const fb=await fallback.text();check(fb.indexOf('id="roi-fold"')<fb.indexOf('id="dual-model-roi"')&&fb.includes("race list"),"fallback closed disclosure");
  const dayStatement={async all(){return {results:[{key:"case95:locked:2026-12-12-hanshin-01",value:JSON.stringify({modelId:CASE95_ID,raceId:"2026-12-12-hanshin-01",basis:"live_locked",stakeYen:2000,lockedAt:"2026-12-12T08:30:00+09:00",startAt:"2026-12-12T09:45:00+09:00"})}]};},async first(){return null;}};
@@ -76,6 +76,20 @@ async function run(){
  check(stats.summary.venues.length===2&&stats.summary.venues.find(r=>r.venue==="中京")?.roiPct===null,"venue without settlements is uncalculated");
  const livePeriods=case95Periods([["hanshin","2026-12",10,20000,90000]],[[day,"hanshin",2,4000,5000,1],[day,"chukyo",1,2000,0,0]],"live");
  check(livePeriods.months.find(r=>r.venue==="全会場")?.stakeYen===6000&&livePeriods.years.find(r=>r.venue==="阪神")?.roiPct===125,"venue and year sums stay live only");
+ // An obsolete 20-race summary cannot suppress actual subsequent settlements.
+ const lockedFor=(id:string)=>({...liveRow,raceId:id,lockedAt:id.slice(0,10)+"T00:00:00Z",startAt:id.slice(0,10)+"T01:00:00Z"});
+ const records=[["2026-12-12-hanshin-01",0],["2026-12-27-nakayama-02",4500]].map(([id,paid])=>{
+   const l=lockedFor(String(id));return {key:"case95:settled:"+id,locked:JSON.stringify(l),value:JSON.stringify({modelId:CASE95_ID,raceId:id,lockedAt:l.lockedAt,stakeYen:2000,returnYen:paid,hit:Number(paid)>0})};
+ });
+ const repairEnv={DB:{prepare(sql:string){return {bind(){return {async first(){return {value:JSON.stringify({modelId:CASE95_ID,n:1,stake:2000,payout:0})}},async all(){check(sql.includes("LEFT JOIN rt_system_state l"),"settlement lock audit");return {results:records}}}}}}}} as unknown as Env;
+ const repaired=await readCase95Summary(repairEnv);
+ check(repaired?.version===2&&repaired.n===2&&repaired.stake===4000&&repaired.payout===4500&&repaired.days?.length===2,"legacy summary rebuilt from both settled dates");
+ const rebuilt=await readCase95SettledDays(repairEnv.DB,"2026-12-12","2026-12-28");
+ check(rebuilt[1][0]==="2026-12-27"&&rebuilt[1][4]===4500,"actual settlement key date and venue");
+ const unavailable=dailyCase95({date:"2026-12-27",available:false,raceIds:[]},repaired);
+ check(!unavailable.ok&&unavailable.history.length===2&&unavailable.history[0].returnYen===4500,"history survives current-day availability failure");
+ const retired=await case95Route(new Request("https://x/api/public/case95-venue-period-performance?basis=retrospective"),env);
+ check(retired?.status===404,"reject retrospective public ROI");
  const archivedPeriods=case95Periods([["hanshin","2026-12",10,20000,90000]],[[day,"hanshin",2,4000,5000,1]],"retrospective");
  check(archivedPeriods.months.find(r=>r.venue==="全会場")?.roiPct===450,"retrospective period separate");
  const dailyHome=await addCase95Comparison(new Response('<html><head></head><body><main><section class="daily-performance-wrap"><div id="daily-performance-current"></div><details><summary><b>日別回収率</b></summary><div id="daily-performance-history"></div></details></section><section class="card navigator"><div id="races" class="race-rail"></div></section></main></body></html>',{headers:{"content-type":"text/html"}}),new Request("https://x/races/?date=2026-12-12"),dayEnv,true);
