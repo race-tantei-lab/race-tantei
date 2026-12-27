@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import json, os, sys, urllib.request
+import json, os, sys, urllib.request, subprocess
 
 BASE_TOTAL={"races":14410,"stakeYen":28820000,"returnYen":124401700}
 BASE_VENUES={
@@ -69,7 +69,7 @@ roi=expected["returnYen"]/expected["stakeYen"]*100
 print(json.dumps({"CUMULATIVE_EXACT_OK":True,"closedThroughDate":closed,"productionLive":live,"total":expected,"roiPct":roi,"venues":expected_venues},ensure_ascii=False))
 
 # Ensure the public view excludes, rather than merely relabels, the archive.
-with urllib.request.urlopen(PUBLIC,timeout=60) as r: public=json.load(r)
+public=json.loads(subprocess.check_output(['curl','-fsS','--max-time','60',PUBLIC]))
 assert public["basis"]=="production-only-light"
 assert public["closedThroughDate"]==closed
 assert all(public["closedTotal"][k]==live[k] for k in live)
@@ -90,7 +90,7 @@ WHERE s.state_key>=? AND s.state_key<?
 GROUP BY date ORDER BY date
 """,["case95:settled:2026-12-12-","case95:settled:"+today+"-~"])
 totals={k:sum(x[k] for x in settled) for k in ("races","stakeYen","returnYen")}
-with urllib.request.urlopen(PUBLIC.replace("cumulative-performance","case95-daily-performance"),timeout=60) as r: new=json.load(r)
+new=json.loads(subprocess.check_output(["curl","-fsS","--max-time","60",PUBLIC.replace("cumulative-performance","case95-daily-performance")]))
 assert new["historyAvailable"],new
 assert all(new["cumulative"][k]==totals[k] for k in totals),(new["cumulative"],totals)
 history={x["date"]:x for x in new["history"]}
