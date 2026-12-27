@@ -49,19 +49,28 @@ jobs:
           pathlib.Path('artifacts/dec26-27-locked-ledger.json').write_text(json.dumps(ledger,ensure_ascii=False))
           pathlib.Path('analysis-results/fixed-oos-five-races-per-venue-day.json').write_text(json.dumps({'races':list(ledger)},ensure_ascii=False))
           PY
-      - name: Fetch final JRA official six-market odds for only the twenty actual races
+      - name: Inspect saved official odds schema and match exact frozen snapshot
         run: |
+          git grep -n 'rt_official_odds_snapshots' -- src scripts migrations | head -80 || true
           python - <<'PY'
-          from pathlib import Path
-          p=Path('scripts/export-selected-historical-official-odds.py');s=p.read_text()
-          s=s.replace("START = '2024-05-04'","START = '2026-12-26'").replace("END_EXCLUSIVE = '2026-08-03'","END_EXCLUSIVE = '2026-12-28'").replace("WORKERS = 20","WORKERS = 6").replace("            tab[m.group(2)] = m.group(1)","            tab['15' + m.group(2)] = m.group(1)",1)
-          p.write_text(s)
-          # Keep the same indexed result reads, but fewer REST trips (<100 bind variables).
-          p=Path('scripts/ten-year-production-core.py');s=p.read_text().replace('range(0,len(ids),20)','range(0,len(ids),60)').replace('ids[start:start+20]','ids[start:start+60]');p.write_text(s)
+          import os,json,urllib.request
+          A=os.environ['CLOUDFLARE_ACCOUNT_ID'];D=os.environ['CLOUDFLARE_D1_DATABASE_ID'];T=os.environ['CLOUDFLARE_API_TOKEN']
+          U=f'https://api.cloudflare.com/client/v4/accounts/{A}/d1/database/{D}/query'
+          def q(sql,p=None):
+              assert sql.lstrip().upper().startswith(("SELECT","PRAGMA","WITH"))
+              req=urllib.request.Request(U,data=json.dumps({'sql':sql,'params':p or []}).encode(),method='POST',headers={'Authorization':f'Bearer {T}','Content-Type':'application/json'})
+              with urllib.request.urlopen(req,timeout=120) as r:x=json.loads(r.read().decode())
+              if not x.get('success'):raise RuntimeError(x)
+              return (x.get('result') or [{}])[0].get('results') or []
+          for t in ['rt_official_odds_snapshots','rt_official_odds_latest']:
+              info=q('PRAGMA table_info('+t+')');print('ODDS_SCHEMA',t,json.dumps(info))
+              print('ODDS_INDEXES',t,json.dumps(q('PRAGMA index_list('+t+')')))
+              names=[x['name'] for x in info]
+              if 'race_id' in names:
+                  sel=', '.join('substr(CAST('+n+' AS TEXT),1,300) AS '+n for n in names)
+                  print('ODDS_SAMPLE',t,json.dumps(q('SELECT '+sel+' FROM '+t+' WHERE race_id=? LIMIT 3',['2026-12-26-hanshin-01']),ensure_ascii=False))
+                  print('ODDS_COUNTS',t,json.dumps(q('SELECT race_id,COUNT(*) n FROM '+t+' WHERE race_id>=? AND race_id<? GROUP BY race_id',['2026-12-26','2026-12-28'])))
           PY
-          python scripts/export-selected-historical-official-odds.py
-      - name: Compare current and previous policy on identical final-odds data, no production change
-        run: python scripts/audit-dec26-27-prior-policy-readonly.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
