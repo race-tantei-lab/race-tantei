@@ -97,6 +97,7 @@ jobs:
         run: |
           npm run build:test
           node dist-test/tests/case95-public-tests.js
+          node dist-test/tests/venue-period-performance-tests.js
 
       - name: Resolve expected deployed UI version
         run: python3 scripts/resolve-public-ui-version.py --github-env
@@ -137,7 +138,8 @@ jobs:
           base='https://race-tantei-phase0.race-tantei.workers.dev'
           curl -fsS "$base/?_rt_inline=${GITHUB_RUN_ID}" -o /tmp/case95-home.html
           grep -q 'dual-model-roi' /tmp/case95-home.html
-          grep -q '1,450.42%' /tmp/case95-home.html
+          ! grep -Eq '1,450\.42%|431\.65%|id="case95-basis"' /tmp/case95-home.html
+          grep -q '現行モデル・本番' /tmp/case95-home.html
           grep -q '新モデルの月別回収率' /tmp/case95-home.html
           python - <<'PY'
           from html.parser import HTMLParser
@@ -178,16 +180,11 @@ jobs:
           grep -q 'id="case95-daily-current"' /tmp/case95-performance-home
           grep -q 'id="case95-daily-history"' /tmp/case95-performance-home
           grep -q 'id="case95-venue-period-roi"' /tmp/case95-performance-home
-          curl -fsS "$base/api/public/case95-venue-period-performance?basis=retrospective" -o /tmp/case95-period-research.json
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$base/api/public/case95-venue-period-performance?basis=retrospective")" = 404
           curl -fsS "$base/api/public/case95-daily-performance" -o /tmp/case95-daily-new.json
           curl -fsS "$base/api/public/case95-venue-period-performance?basis=live" -o /tmp/case95-period-live.json
           python - <<'PY'
           import json,math
-          research=json.load(open('/tmp/case95-period-research.json'))
-          rows=[r for r in research['months'] if r['venue']=='全会場']
-          assert sum(r['races'] for r in rows)==35603
-          assert sum(r['stakeYen'] for r in rows)==71206000
-          assert sum(r['returnYen'] for r in rows)==1032786280
           live=json.load(open('/tmp/case95-daily-new.json'))
           assert live['ok'],live
           s=live['summary']
@@ -199,6 +196,13 @@ jobs:
             print('CASE95_LIVE_DAILY',s)
           periods=json.load(open('/tmp/case95-period-live.json'))
           assert periods['ok'] and periods['basis']=='live'
+          assert live['historyAvailable'],live
+          rows=[r for r in periods['months'] if r['venue']=='全会場']
+          assert all(r['period']>='2026-12' for r in rows)
+          for k in ('races','stakeYen','returnYen'):
+              assert sum(r[k] for r in rows)==live['cumulative'][k],(k,rows,live['cumulative'])
+          assert any(r['date']=='2026-12-12' for r in live['history']),live['history']
+          print('CASE95_ACTUAL_CUMULATIVE',live['cumulative'],'HISTORY',live['history'])
           print('CASE95_HOMEPAGE_PERFORMANCE_PARITY_OK')
           PY
           # The verified 2026-12-12 first publication contained all 36 races.
@@ -255,7 +259,7 @@ jobs:
           ok=0
           for attempt in $(seq 1 14); do
             curl -fsS "$base/api/public/cumulative-performance?_rt_cumulative=${GITHUB_RUN_ID}-$attempt" -o /tmp/cumulative.json
-            if python3 -c "import json,sys; x=json.load(open('/tmp/cumulative.json')); expected=sys.argv[1]; assert x.get('ok') is True; assert x.get('version') == 'cumulative-performance-v3-daily-light'; assert x.get('basis') == 'ten-year-backtest-plus-production-light'; assert int(x.get('total',{}).get('stakeYen',0)) >= 28820000; closed=str(x.get('closedThroughDate') or ''); print(json.dumps({'version':x.get('version'),'asOfDate':x.get('asOfDate'),'closedThroughDate':closed,'currentSettledRaces':x.get('currentSettledRaces'),'updatedAt':x.get('updatedAt'),'roiPct':x.get('total',{}).get('roiPct')},ensure_ascii=False)); assert closed >= expected" "$expected_yesterday"; then
+            if python3 -c "import json,sys,math; x=json.load(open('/tmp/cumulative.json')); expected=sys.argv[1]; assert x.get('ok') is True; assert x.get('version') == 'cumulative-performance-v3-daily-light'; assert x.get('basis') == 'production-only-light'; assert x['total']==x['live']; assert x['closedTotal']==x['closedLive']; assert x['total']['stakeYen']==2000*x['total']['races']; assert (math.isclose(x['total']['roiPct'],100*x['total']['returnYen']/x['total']['stakeYen']) if x['total']['stakeYen'] else x['total']['roiPct'] is None); closed=str(x.get('closedThroughDate') or ''); print(json.dumps({'version':x.get('version'),'asOfDate':x.get('asOfDate'),'closedThroughDate':closed,'currentSettledRaces':x.get('currentSettledRaces'),'updatedAt':x.get('updatedAt'),'roiPct':x.get('total',{}).get('roiPct')},ensure_ascii=False)); assert closed >= expected" "$expected_yesterday"; then
               ok=1
               break
             fi

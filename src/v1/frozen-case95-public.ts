@@ -110,14 +110,12 @@ async function liveRoi(env:Env):Promise<string>{
   const v=await readCase95Summary(env);
   return '<div class="model95-compact-row"><span>新モデル・本番<small id="case95-cumulative-count">'+(v?'精算済み '+v.n+'R':'集計取得不可')+'</small></span><strong id="case95-cumulative-roi">'+(v?.stake?pct(100*v.payout/v.stake):v?'未集計':'取得できません')+'</strong></div>';
 }
-function compactRoi(s:Summary|null,live:string=""){
+function compactRoi(live:string=""){
  return '<div id="dual-model-roi" class="model95-box">'+
- '<div class="model95-compact-row"><span>現行モデル<small id="model95-current-basis">10年の過去検証</small></span><strong id="model95-current-roi">431.65%</strong></div>'+
- '<div class="model95-compact-row"><span>新モデル<small>過去検証（本番成績とは別）</small></span><strong>'+(s?pct(s.roiPct):"取得できません")+'</strong></div>'+
- live+'<p class="model95-note">新モデルは全期間適合の事後検証（払戻未照合あり）。将来の利益を保証しません。</p>'+
- '<div id="case95-periods">'+CASE95_PERIOD_HTML+'</div></div>';
+ '<div class="model95-compact-row"><span>現行モデル・本番<small id="model95-current-basis">精算済みの成績を取得中</small></span><strong id="model95-current-roi">未集計</strong></div>'+
+ live+'<div id="case95-periods">'+CASE95_PERIOD_HTML+'</div></div>';
 }
-const ROI_SCRIPT='<script>(()=>{const fold=document.getElementById("roi-fold");if(!fold)return;let loaded=false,loading=false;function refresh(){if(!fold.open||loaded||loading)return;loading=true;fetch("/api/public/cumulative-performance").then(r=>r.ok?r.json():null).then(x=>{let v=x?.total?.roiPct;if(x?.ok===true&&typeof v==="number"&&Number.isFinite(v)){const value=document.getElementById("model95-current-roi"),basis=document.getElementById("model95-current-basis");if(value&&basis){value.textContent=v.toLocaleString("ja-JP",{minimumFractionDigits:2,maximumFractionDigits:2})+"%";basis.textContent="過去検証＋本番（ライト）";loaded=true}}}).catch(()=>{}).finally(()=>{loading=false})}fold.addEventListener("toggle",refresh);if(["#dual-model-roi","#roi-fold","#case95-periods"].includes(location.hash))fold.open=true;refresh()})()</script>';
+const ROI_SCRIPT='<script>(()=>{const fold=document.getElementById("roi-fold");if(!fold)return;let loading=false;function refresh(){if(!fold.open||loading)return;loading=true;fetch("/api/public/cumulative-performance",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(x=>{const value=document.getElementById("model95-current-roi"),basis=document.getElementById("model95-current-basis");if(!value||!basis)return;const v=x?.total;if(x?.ok===true&&x.basis==="production-only-light"&&v){value.textContent=v.stakeYen>0&&Number.isFinite(v.roiPct)?v.roiPct.toLocaleString("ja-JP",{minimumFractionDigits:2,maximumFractionDigits:2})+"%":"未集計";basis.textContent="ライト・精算済み "+v.races+"R（"+x.asOfDate+"まで）";}else{value.textContent="取得不可";basis.textContent="本番集計を取得できません";}}).catch(()=>{}).finally(()=>{loading=false})}fold.addEventListener("toggle",refresh);if(["#dual-model-roi","#roi-fold","#case95-periods"].includes(location.hash))fold.open=true;refresh();setInterval(refresh,60000)})()</script>';
 function insertCompactRoi(html:string,panel:string):string{
  // The default screen must contain only the original collapsed control.
  // Never place new cumulative cards before it, even on a fallback renderer.
@@ -156,21 +154,17 @@ export async function case95Route(request:Request,env:Env):Promise<Response|null
     return Response.json({...data,cumulative:total?{...total,roiPct:total.stakeYen?100*total.returnYen/total.stakeYen:null}:saved?{races:saved.n,stakeYen:saved.stake,returnYen:saved.payout,roiPct:saved.stake?100*saved.payout/saved.stake:null}:null},{headers:{"cache-control":"no-store"}});
   }
   if(u.pathname==="/api/public/case95-venue-period-performance"){
-    const basis=u.searchParams.get("basis")==="retrospective"?"retrospective":"live";
+    const basis="live" as const;
+    if(u.searchParams.has("basis")&&u.searchParams.get("basis")!==basis)return Response.json({ok:false,error:"PRODUCTION_ONLY"},{status:404,headers:{"cache-control":"no-store"}});
     try{
-      if(basis==="retrospective"){
-        const a=await asset<{months:[string,string,number,number,number][]}>(env,request,"venue-months.json");
-        if(!a||!Array.isArray(a.months)||a.months.reduce((n,r)=>n+r[2],0)!==35603||a.months.reduce((n,r)=>n+r[3],0)!==71206000||a.months.reduce((n,r)=>n+r[4],0)!==1032786280)throw Error("CASE95_ARCHIVE_UNAVAILABLE");
-        return Response.json(case95Periods(a.months,[],basis),{headers:{"cache-control":"public,max-age=3600"}});
-      }
       const saved=await readCase95Summary(env);
       const today=new Date(Date.now()+9*3600000).toISOString().slice(0,10);
       const current=await modelSelection(env,request,today);
-      if(!saved||!current.available||(saved.version!==2&&today!=="2026-12-12"))throw Error("CASE95_LIVE_SUMMARY_UNAVAILABLE");
+      if(!saved||saved.version!==2)throw Error("CASE95_LIVE_SUMMARY_UNAVAILABLE");
       const d=dailyCase95(current,saved);
       const venues:Record<string,string>={"札幌":"sapporo","函館":"hakodate","福島":"fukushima","新潟":"niigata","東京":"tokyo","中山":"nakayama","中京":"chukyo","京都":"kyoto","阪神":"hanshin","小倉":"kokura"};
-      const days:Day[]=[...(saved.days??[]).filter(r=>r[0]!==today),...d.summary.venues.filter(r=>r.races>0).map(r=>[today,venues[r.venue],r.races,r.stakeYen,r.returnYen,r.hitRaces] as Day)];
-      return Response.json(case95Periods([],days,basis),{headers:{"cache-control":"no-store"}});
+      const days:Day[]=current.available?[...(saved.days??[]).filter(r=>r[0]!==today),...d.summary.venues.filter(r=>r.races>0).map(r=>[today,venues[r.venue],r.races,r.stakeYen,r.returnYen,r.hitRaces] as Day)]:saved.days??[];
+      return Response.json({...case95Periods([],days,basis),currentAvailable:current.available,asOf:saved.asOf},{headers:{"cache-control":"no-store"}});
     }catch{return Response.json({ok:false,basis},{status:503});}
   }
   if(u.pathname==="/api/public/case95-selection"){
@@ -241,8 +235,7 @@ export async function addCase95Comparison(response:Response,request:Request,env:
   let html=await response.text();
   if(!html.includes("</head>")||!html.includes("</main>"))return new Response(html,response);
   if(home){
-    const s=await asset<Summary>(env,request,"summary.json");
-    html=insertCompactRoi(html,compactRoi(s,await liveRoi(env))).replace("</body>",ROI_SCRIPT+CASE95_PERFORMANCE_SCRIPT+"</body>").replace("</head>",VENUE_PERIOD_UI_CSS+CASE95_PERFORMANCE_CSS+"</head>");
+    html=insertCompactRoi(html,compactRoi(await liveRoi(env))).replace("</body>",ROI_SCRIPT+CASE95_PERFORMANCE_SCRIPT+"</body>").replace("</head>",VENUE_PERIOD_UI_CSS+CASE95_PERFORMANCE_CSS+"</head>");
     const dayHistory=html.indexOf('id="daily-performance-history"');
     const dailyEnd=dayHistory<0?-1:html.indexOf("</section>",dayHistory);
     if(dailyEnd>=0){
@@ -268,6 +261,6 @@ export async function addCase95Comparison(response:Response,request:Request,env:
     html=inlineBets(html,panel);
   }
   html=html.replace("</head>",CSS+"</head>");
-  const headers=new Headers(response.headers);headers.delete("content-length");headers.set("x-race-case95-model",CASE95_ID);headers.set("x-race-case95-ui","compact-inline-v4");headers.set("x-race-case95-live-read","v1");if(home){headers.set("x-race-case95-card-ui","v1");headers.set("x-race-case95-performance-ui","v2");}
+  const headers=new Headers(response.headers);headers.delete("content-length");headers.set("x-race-case95-model",CASE95_ID);headers.set("x-race-case95-ui","compact-inline-v4");headers.set("x-race-case95-live-read","v1");if(home){headers.set("x-race-case95-card-ui","v1");headers.set("x-race-case95-performance-ui","v2");headers.set("x-race-public-performance","live-only-v1");}
   return new Response(html,{status:response.status,statusText:response.statusText,headers});
 }

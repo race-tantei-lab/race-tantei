@@ -63,6 +63,30 @@ export function case95Breakdown(locked:Locked,status:string,refunds:number[],pay
 export function case95Return(locked:Locked,status:string,refunds:number[],pays:Pay[],positions:[number,number][]):number|null{
   return case95Breakdown(locked,status,refunds,pays,positions)?.returnYen??null;
 }
+export type Case95Day=[string,string,number,number,number,number];
+/** Read only the immutable actual settlement records, joined to their pre-race lock.
+ * The bounded indexed key range is also used to migrate old summary versions.
+ * Reject corrupt records rather than presenting a partial result as complete. */
+export async function readCase95SettledDays(db:D1Database,lower:string,today:string):Promise<Case95Day[]>{
+  const rows=await db.prepare(`SELECT s.state_key AS key,s.state_value AS value,l.state_value AS locked
+    FROM rt_system_state s LEFT JOIN rt_system_state l ON l.state_key='case95:locked:'||substr(s.state_key,16)
+    WHERE s.state_key>=? AND s.state_key<? ORDER BY s.state_key LIMIT 10001`)
+    .bind("case95:settled:"+lower+"-","case95:settled:"+today+"-~").all<{key:string;value:string;locked:string|null}>();
+  if(rows.results.length>10000)throw Error("CASE95_ROI_SUMMARY_LIMIT");
+  const groups=new Map<string,Case95Day>();
+  for(const row of rows.results){
+    const p=JSON.parse(row.value),l=JSON.parse(row.locked??"null");
+    const dateMatch=/^(20\d{2}-\d{2}-\d{2})-(sapporo|hakodate|fukushima|niigata|tokyo|nakayama|chukyo|kyoto|hanshin|kokura)-\d{2}$/.exec(p.raceId??"");
+    if(!dateMatch||row.key!=="case95:settled:"+p.raceId||!l||l.raceId!==p.raceId||l.modelId!==CASE95_LIVE_MODEL||l.basis!=="live_locked"||
+      !Number.isFinite(Date.parse(l.startAt))||!Number.isFinite(Date.parse(l.lockedAt))||Date.parse(l.lockedAt)>Date.parse(l.startAt)-900000||
+      p.modelId!==CASE95_LIVE_MODEL||p.lockedAt!==l.lockedAt||p.stakeYen!==2000||l.stakeYen!==2000||
+      !Number.isSafeInteger(p.returnYen)||p.returnYen<0)throw Error("CASE95_INVALID_SETTLEMENT");
+    const [,date,venue]=dateMatch,key=date+":"+venue;
+    const day:Case95Day=groups.get(key)??[date,venue,0,0,0,0];
+    day[2]++;day[3]+=p.stakeYen;day[4]+=p.returnYen;day[5]+=p.hit===true?1:0;groups.set(key,day);
+  }
+  return [...groups.values()];
+}
 export async function settleCase95IfDue(env:Env,now=new Date(),raceDayCheck=shouldRunOnJraRaceDay):Promise<number>{
   // Reuse the existing 5-minute public Worker, with a bounded current-day pass.
   // The evening pass also recovers the preceding seven days.
@@ -116,23 +140,8 @@ export async function settleCase95IfDue(env:Env,now=new Date(),raceDayCheck=shou
   const prior=await env.DB.prepare("SELECT state_value AS value FROM rt_system_state WHERE state_key=?").bind("case95:summary").first<{value:string}>();
   const saved=prior?JSON.parse(prior.value):null;
   const valid=saved?.modelId===CASE95_LIVE_MODEL&&saved.version===2&&Array.isArray(saved.days);
-  type Day=[string,string,number,number,number,number];
-  const lowerKey=valid?"case95:settled:"+lower+"-":"case95:settled:2026-12-12-";
-  const upperKey="case95:settled:"+today+"-~";
-  const recent=await env.DB.prepare(`SELECT substr(state_key,16,10) AS date,
-    substr(state_key,27,length(state_key)-29) AS venue,
-    COUNT(*) AS n,SUM(json_extract(state_value,'$.stakeYen')) AS stake,
-    SUM(json_extract(state_value,'$.returnYen')) AS payout,
-    SUM(CASE WHEN json_extract(state_value,'$.returnYen')>0 THEN 1 ELSE 0 END) AS hits
-    FROM (SELECT state_key,state_value FROM rt_system_state WHERE state_key>=? AND state_key<? LIMIT 10001)
-    GROUP BY date,venue ORDER BY date,venue`).bind(lowerKey,upperKey).all<{date:string;venue:string;n:number;stake:number;payout:number;hits:number}>();
-  if(recent.results.reduce((n,r)=>n+r.n,0)>10000)throw new Error("CASE95_ROI_SUMMARY_LIMIT");
-  const days:Day[]=valid?saved.days.filter((d:Day)=>d[0]<lower):[];
-  for(const r of recent.results){
-    if(!/^20\\d{2}-\\d{2}-\\d{2}$/.test(r.date)||!r.venue||r.stake!==2000*r.n||
-      !Number.isSafeInteger(r.payout)||r.payout<0||r.hits<0||r.hits>r.n)throw new Error("CASE95_INVALID_DAY_TOTAL");
-    days.push([r.date,r.venue,r.n,r.stake,r.payout,r.hits]);
-  }
+  const days:Case95Day[]=valid?saved.days.filter((d:Case95Day)=>d[0]<lower):[];
+  days.push(...await readCase95SettledDays(env.DB,valid?lower:"2026-12-12",today));
   if(days.length>12000)throw new Error("CASE95_DAY_SUMMARY_LIMIT");
   const totals=days.reduce((a,r)=>({n:a.n+r[2],stake:a.stake+r[3],payout:a.payout+r[4]}),{n:0,stake:0,payout:0});
   await env.DB.prepare("INSERT INTO rt_system_state(state_key,state_value,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(state_key) DO UPDATE SET state_value=excluded.state_value,updated_at=CURRENT_TIMESTAMP").bind("case95:summary",JSON.stringify({...totals,version:2,days,modelId:CASE95_LIVE_MODEL,asOf:now.toISOString()})).run();

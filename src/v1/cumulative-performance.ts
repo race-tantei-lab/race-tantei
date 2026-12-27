@@ -391,7 +391,23 @@ export async function refreshCumulativePerformanceIfDue(env: Env, now = new Date
 
 export async function cumulativePerformanceResponse(db: D1Database): Promise<Response> {
   const snapshot = await loadCumulativePerformance(db);
-  return Response.json({ ok: true, ...snapshot }, {
+  const publicMetric=(m:CumulativeMetric)=>({...m,roiPct:m.stakeYen>0?m.returnYen/m.stakeYen*100:null});
+  const productionVenues=(rows:CumulativeVenueMetric[],expected:CumulativeMetric)=>{
+    const live=rows.map(row=>{
+      const base=HISTORICAL_VENUES.find(x=>x.venue===row.venue);
+      const m=metric(row.races-(base?.races??0),row.stakeYen-(base?.stakeYen??0),row.returnYen-(base?.returnYen??0));
+      if([m.races,m.stakeYen,m.returnYen].some(x=>!Number.isSafeInteger(x)||x<0))throw Error("INVALID_LIVE_ROI");
+      return {venue:row.venue,...publicMetric(m)};
+    });
+    for(const key of ["races","stakeYen","returnYen"] as const)
+      if(live.reduce((sum,v)=>sum+v[key],0)!==expected[key])throw Error("LIVE_ROI_MISMATCH");
+    return live;
+  };
+  const {version,liveFrom,asOfDate,closedThroughDate,currentDate,currentSettledRaces,updatedAt,unresolvedRaceIds}=snapshot;
+  const total=publicMetric(snapshot.live),closedTotal=publicMetric(snapshot.closedLive);
+  return Response.json({ok:true,version,basis:"production-only-light",liveFrom,asOfDate,closedThroughDate,currentDate,currentSettledRaces,updatedAt,unresolvedRaceIds,
+    total,live:total,closedTotal,closedLive:closedTotal,venues:productionVenues(snapshot.venues,snapshot.live),
+    closedVenues:productionVenues(snapshot.closedVenues,snapshot.closedLive)}, {
     headers: {
       "cache-control": "public, max-age=30, stale-while-revalidate=60",
       "x-race-cumulative-performance": CUMULATIVE_PERFORMANCE_VERSION,
