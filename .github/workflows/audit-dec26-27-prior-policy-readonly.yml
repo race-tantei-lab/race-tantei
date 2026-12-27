@@ -1,0 +1,74 @@
+name: Read-only Dec26–27 previous policy replay
+on:
+  push:
+    branches: [audit/dec26-27-prior-policy-readonly-20261228]
+    paths: [".github/workflows/audit-dec26-27-prior-policy-readonly.yml"]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: 3c6d1826b573b2e68cb13ec37e9e8ade
+      CLOUDFLARE_D1_DATABASE_ID: 949b5e8b-d1a4-4c4e-80d1-d031afdc03de
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --disable-pip-version-check beautifulsoup4 lightgbm==4.6.0 'numpy<3'
+      - name: Verify immutable actual selected and settled race set and stored policy
+        run: |
+          python - <<'PY'
+          import json,os,urllib.request, pathlib
+          from collections import Counter
+          A=os.environ['CLOUDFLARE_ACCOUNT_ID'];D=os.environ['CLOUDFLARE_D1_DATABASE_ID'];T=os.environ['CLOUDFLARE_API_TOKEN']
+          U=f'https://api.cloudflare.com/client/v4/accounts/{A}/d1/database/{D}/query'
+          def q(sql,p=None):
+              assert sql.lstrip().upper().startswith(("SELECT","PRAGMA","WITH"))
+              req=urllib.request.Request(U,data=json.dumps({'sql':sql,'params':p or []}).encode(),method='POST',headers={'Authorization':f'Bearer {T}','Content-Type':'application/json'})
+              with urllib.request.urlopen(req,timeout=120) as r:x=json.loads(r.read().decode())
+              if not x.get('success'):raise RuntimeError(x)
+              return (x.get('result') or [{}])[0].get('results') or []
+          rows=q("""SELECT r.race_id id, COUNT(*) n, SUM(b.stake_yen) stake,SUM(b.return_yen) paid, s.state_value final
+          FROM rt_races r JOIN rt_public_bets b ON b.race_id=r.race_id LEFT JOIN rt_system_state s ON s.state_key='worker_live_final:'||r.race_id
+          WHERE r.race_date BETWEEN ? AND ? AND b.course='ライト' AND b.source_prediction_id=-2 AND b.settlement_status='settled'
+          GROUP BY r.race_id ORDER BY r.race_id""",['2026-12-26','2026-12-27'])
+          ledger={}
+          for row in rows:
+              assert row['n']==2 and row['stake']==2000 and row['paid'] is not None,row
+              f=json.loads(row['final'] or '{}')
+              ledger[row['id']]={'policy':f.get('predictionPolicy'),'generationStartedAt':f.get('generationStartedAt'),'lockedAt':f.get('lockedAt'),'oddsSource':f.get('oddsSource'),'oddsSnapshotSha256':f.get('oddsSnapshotSha256'),'tickets':[[t.get('betType'),t.get('combination')] for t in f.get('tickets',[])],'returnYen':row['paid']}
+          print('ACTUAL_LOCKS',json.dumps(ledger,ensure_ascii=False))
+          print('ACTUAL_POLICIES',Counter(x['policy'] for x in ledger.values()))
+          print('ODDS_TABLES',q("SELECT name FROM sqlite_master WHERE type='table' AND lower(name) LIKE '%odds%'"))
+          assert len(ledger)==20 and sum(x['returnYen'] for x in ledger.values())==0
+          pathlib.Path('artifacts').mkdir(exist_ok=True)
+          pathlib.Path('artifacts/dec26-27-locked-ledger.json').write_text(json.dumps(ledger,ensure_ascii=False))
+          pathlib.Path('analysis-results/fixed-oos-five-races-per-venue-day.json').write_text(json.dumps({'races':list(ledger)},ensure_ascii=False))
+          PY
+      - name: Fetch final JRA official six-market odds for only the twenty actual races
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          p=Path('scripts/export-selected-historical-official-odds.py');s=p.read_text()
+          s=s.replace("START = '2024-05-04'","START = '2026-12-26'").replace("END_EXCLUSIVE = '2026-08-03'","END_EXCLUSIVE = '2026-12-28'").replace("WORKERS = 20","WORKERS = 6").replace("            tab[m.group(2)] = m.group(1)","            tab['15' + m.group(2)] = m.group(1)",1)
+          p.write_text(s)
+          # Keep the same indexed result reads, but fewer REST trips (<100 bind variables).
+          p=Path('scripts/ten-year-production-core.py');s=p.read_text().replace('range(0,len(ids),20)','range(0,len(ids),60)').replace('ids[start:start+20]','ids[start:start+60]');p.write_text(s)
+          PY
+          python scripts/export-selected-historical-official-odds.py
+      - name: Compare current and previous policy on identical final-odds data, no production change
+        run: python scripts/audit-dec26-27-prior-policy-readonly.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dec26-27-readonly-policy-replay
+          path: |
+            artifacts/dec26-27-policy-replay.json
+            artifacts/dec26-27-locked-ledger.json
+            artifacts/selected-historical-official-odds-meta.json
+          if-no-files-found: warn
+          retention-days: 14
