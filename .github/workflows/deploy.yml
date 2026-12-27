@@ -242,11 +242,11 @@ jobs:
           # A rolling 30-day history naturally ages old dates out. Verify the
           # exact same required archived production dates individually instead.
           python3 - <<'PY'
-          import json, urllib.request, math
+          import json, subprocess, math
           base='https://race-tantei-phase0.race-tantei.workers.dev/api/public/daily-performance'
           required=['2026-10-04','2026-10-03','2026-09-27','2026-09-26','2026-09-22','2026-09-21','2026-09-20','2026-09-19']
           for date in required:
-              with urllib.request.urlopen(base+'?date='+date,timeout=60) as r: x=json.load(r)
+              x=json.loads(subprocess.check_output(['curl','-fsS','--max-time','60',base+'?date='+date]))
               assert x.get('ok') is True and x.get('version')=='daily-performance-v8-stored-history',x
               summary=x['summary']
               assert summary['date']==date and len(summary['courses'])==3,summary
