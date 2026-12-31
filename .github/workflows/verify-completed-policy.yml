@@ -1,0 +1,50 @@
+name: Verify completed model policy before deployment
+on:
+  pull_request:
+    paths:
+      - "src/v1/completed-*.ts"
+      - "scripts/generate-ten-year-live-bets.py"
+      - "scripts/verify-completed-4317-parity.py"
+      - "scripts/build-worker-ticket-parity.py"
+      - ".github/workflows/verify-completed-policy.yml"
+  push:
+    branches: [restore/recency-p02-20261231]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: npm ci --no-audit --no-fund
+      - run: python -m pip install --disable-pip-version-check 'lightgbm==4.6.0' 'numpy<3'
+      - name: Check canonical handoff, immutability and quota gates
+        run: |
+          python scripts/verify-canonical-handoff.py
+          python scripts/verify-live-lock-safety.py
+          python scripts/verify-production-d1-budget.py
+          python scripts/verify-production-runtime-reachability.py
+          python scripts/verify-bodyweight-final-lock.py
+          python scripts/verify-feature-delta-query-parity.py
+          python scripts/verify-completed-4317-parity.py
+      - name: Worker/Python ticket selection parity
+        run: |
+          python scripts/build-worker-ticket-parity.py
+          npx tsx scripts/verify-worker-ticket-parity.ts
+      - name: Type and production regression tests (no D1 writes)
+        run: |
+          npm run typecheck
+          npm run build:test
+          npm run test:unit
+      - name: Validate both deadline Worker bundles
+        run: |
+          npx wrangler deploy --dry-run --config wrangler.live-deadline.jsonc --outdir /tmp/rt-live-primary
+          npx wrangler deploy --dry-run --config wrangler.live-deadline-backup.jsonc --outdir /tmp/rt-live-backup
