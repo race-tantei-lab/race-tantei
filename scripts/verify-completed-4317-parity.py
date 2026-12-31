@@ -12,27 +12,32 @@ py=(ROOT/"scripts/generate-ten-year-live-bets.py").read_text(encoding="utf-8")
 expected="63e35910123b6b187b6f29a6036e2362a6a6f1fd15e331525dd5e323ada453a5"
 assert cfg["runnerProbabilityModel"]["modelWeightsSha256"]==expected
 assert abs(float(audit["full"]["roiPct"])-431.6505899903346)<1e-9
+# The 431.65% figure is an immutable historical backtest, not the active policy.
+# Verify the explicitly restored 2026-11-27 canonical recency method separately.
 for needle in (
-    "{ includeHistoricalDelta: true, includeSameDayDelta: false }",
-    "const weights = normalizeCompletedWeights(raw);",
-    "weights,\n    fetched.rows,undefined,selectionComparisons,\n  );",
+    "loadCompletedRecencyLearning(",
+    "completedRecencyBetFactor(learning, betType, refreshed.race.venue, odds)",
+    "const baseWeights = normalizeCompletedWeights(raw);",
+    "baseWeights.map((value, index) => value * learning.runnerFactors[index])",
+    "onlineLearning: learning.audit",
+    "runnerRecencyFactors: learning.runnerDetails",
     "predictionPolicy: COMPLETED_PREDICTION_POLICY",
 ):
     assert needle in live, needle
-for forbidden in ("loadCompletedRecencyLearning(", "completedRecencyBetFactor(", "runnerFactors[index]"):
-    assert forbidden not in live, forbidden
-assert 'COMPLETED_PREDICTION_POLICY = "completed-4317-restored-v2"' in policy
+assert "includeSameDayDelta: false" not in live
+assert 'COMPLETED_PREDICTION_POLICY = "completed-recency-v3-consistent-p02"' in policy
 assert "snapshot.predictionPolicy !== COMPLETED_PREDICTION_POLICY" in guard
 for needle in (
     "candidates.append((pr*ov,c,ov,pr))",
     "math.log(pr)+0.4*math.log(ov)",
 ):
     assert needle in hist, needle
-for forbidden in ("live-recency-learning", "recencyFactor", "same_day"):
-    assert forbidden not in py, forbidden
+for needle in ("live-recency-learning", "learning.bet_factor(", "same_day", "learning.load_recent_learning_rows"):
+    assert needle in py, needle
+assert "neutral_fallback" not in py
 tickets=(ROOT/"src/v1/completed-ticket-runtime.ts").read_text(encoding="utf-8")
-assert "COMPLETED_ODDS_SCORE_POWER = 0.4" in tickets
-assert "candidates.slice(0, 5)" in tickets
-assert "ODDS_SCORE_POWER=0.4" in py
-assert "retained=candidates[:5]" in py
-print("COMPLETED_4317_PARITY_OK roi=431.6505899903346 modelSha="+expected+" recency=false sameDay=false policy=completed-4317-restored-v2")
+assert "COMPLETED_ODDS_SCORE_POWER = 0.2" in tickets
+assert "candidates.slice(0, 5)" not in tickets
+assert "ODDS_SCORE_POWER=0.2" in py
+assert "retained=candidates[:5]" not in py
+print("COMPLETED_RECENCY_POLICY_PARITY_OK modelSha="+expected+" recency=true sameDay=true policy=completed-recency-v3-consistent-p02 historical_backtest_preserved=true")

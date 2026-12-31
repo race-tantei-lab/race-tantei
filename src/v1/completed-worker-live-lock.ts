@@ -6,7 +6,7 @@ import {
 } from "./bodyweight-refresh";
 import { COMPLETED_MODEL_SHA256, COMPLETED_MODEL_VERSION, COMPLETED_FEATURE_NAMES, completedFeatureVector, buildTicketReasonFacts, loadCompletedFeatureStateForRace } from "./completed-feature-runtime";
 import { loadCompletedModelRuntime, type CompletedModelRuntime } from "./completed-model-runtime";
-import type { CompletedRecencyAudit, CompletedRunnerRecencyDetail } from "./completed-recency-learning";
+import { completedRecencyBetFactor, loadCompletedRecencyLearning, type CompletedRecencyAudit, type CompletedRunnerRecencyDetail } from "./completed-recency-learning";
 import {
   COMPLETED_COURSE_STAKES,
   chooseCompletedTwoTickets,
@@ -474,26 +474,38 @@ async function generatePreview(db: D1Database, model: CompletedModelRuntime, rac
   }
 
   const learningCutoff = iso(now);
-  // Restore the frozen ten-year model: preceding days only, no recency overlay.
+  // Canonical production behavior: advance the completed feature state through
+  // historical/same-day finished races, then apply the 30-day recency learning
+  // used by the completed production generator. Do not silently substitute a
+  // neutral model when learning fails: fail closed and let the stored official
+  // last-good preview protect the T-15 deadline.
   const state = await loadCompletedFeatureStateForRace(
     db,
     refreshed.race,
     refreshed.runners,
     learningCutoff,
-    { includeHistoricalDelta: true, includeSameDayDelta: false },
   );
   const vectors = refreshed.runners.map((runner) => completedFeatureVector(state, refreshed.race, runner, refreshed.runners.length));
   // Same predictor and summation order; capture leaf values for read-only explanation.
   const traced=model.predictWithLeaves?vectors.map(vector=>model.predictWithLeaves!(vector)):undefined;
   const raw = traced?traced.map(x=>x.probability):vectors.map((vector) => model.predict(vector));
-  const weights = normalizeCompletedWeights(raw);
+  const baseWeights = normalizeCompletedWeights(raw);
+  const learning = await loadCompletedRecencyLearning(
+    db,
+    refreshed.race,
+    refreshed.runners,
+    learningCutoff,
+  );
+  const weights = normalizeCompletedWeights(baseWeights.map((value, index) => value * learning.runnerFactors[index]));
   const fetched = await fetchFastJraOfficialOddsForRace(refreshed.race.entryUrl, { raceDate: refreshed.race.raceDate, venue: refreshed.race.venue, raceNo: refreshed.race.raceNo });
   const oddsFetchedAt = iso();
   const selectionComparisons:TicketSelectionComparison[]=[];
   const tickets = chooseCompletedTwoTickets(
     refreshed.runners.map((runner) => Number(runner.horseNo)),
     weights,
-    fetched.rows,undefined,selectionComparisons,
+    fetched.rows,
+    (betType, odds) => completedRecencyBetFactor(learning, betType, refreshed.race.venue, odds),
+    selectionComparisons,
   );
   const courseBets = completedCourseBets(tickets);
   const ticketReasonFacts = buildTicketReasonFacts(state, refreshed.race, refreshed.runners, weights, tickets.flatMap(t=>t.horses));
@@ -554,6 +566,8 @@ async function generatePreview(db: D1Database, model: CompletedModelRuntime, rac
     oddsSource: fetched.source,
     oddsParserVersion: JRA_OFFICIAL_ODDS_PARSER_VERSION,
     oddsSnapshotSha256: await sha256Hex(canonicalOddsRows(fetched.rows)),
+    onlineLearning: learning.audit,
+    runnerRecencyFactors: learning.runnerDetails,
     tickets,
     ticketReasonFacts,
     courseBets,
